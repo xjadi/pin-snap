@@ -233,3 +233,120 @@ create policy "pins_read_all"
   on public.pins for select
   using (not is_hidden_gem or auth.uid() is not null);
 
+-- =====================================================================
+-- Migration: Share Cost trips, Social Meetups & Live Trip Group Chat
+-- Extends `join_me_posts` with cost-splitting, category, meetup vibe,
+-- bill arrangement, welcome/safety tags, live presence, and instant-join
+-- flags, and extends `join_me_replies` with spot counts & chat attachments.
+-- Safe to re-run.
+-- =====================================================================
+alter table public.join_me_posts
+  add column if not exists post_type text not null default 'meetup';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'join_me_posts_post_type_check'
+  ) then
+    alter table public.join_me_posts
+      add constraint join_me_posts_post_type_check
+      check (post_type in ('share_cost', 'meetup'));
+  end if;
+end $$;
+
+alter table public.join_me_posts
+  add column if not exists category text not null default '';
+
+alter table public.join_me_posts
+  add column if not exists total_cost numeric(12, 2);
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'join_me_posts_total_cost_check'
+  ) then
+    alter table public.join_me_posts
+      add constraint join_me_posts_total_cost_check
+      check (total_cost is null or total_cost >= 0);
+  end if;
+end $$;
+
+alter table public.join_me_posts
+  add column if not exists currency text not null default 'THB';
+
+alter table public.join_me_posts
+  add column if not exists max_spots integer;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'join_me_posts_max_spots_check'
+  ) then
+    alter table public.join_me_posts
+      add constraint join_me_posts_max_spots_check
+      check (max_spots is null or (max_spots >= 2 and max_spots <= 100));
+  end if;
+end $$;
+
+alter table public.join_me_posts
+  add column if not exists meeting_point text not null default '';
+
+alter table public.join_me_posts
+  add column if not exists destination text not null default '';
+
+alter table public.join_me_posts
+  add column if not exists cost_tags text[] not null default '{}';
+
+alter table public.join_me_posts
+  add column if not exists vibe text not null default '';
+
+alter table public.join_me_posts
+  add column if not exists bill_style text not null default '';
+
+alter table public.join_me_posts
+  add column if not exists welcome_tags text[] not null default '{}';
+
+alter table public.join_me_posts
+  add column if not exists is_live_now boolean not null default false;
+
+alter table public.join_me_posts
+  add column if not exists instant_join boolean not null default true;
+
+alter table public.join_me_posts
+  add column if not exists live_chat_enabled boolean not null default true;
+
+create index if not exists join_me_posts_post_type_idx on public.join_me_posts (post_type);
+create index if not exists join_me_posts_is_live_now_idx on public.join_me_posts (is_live_now);
+
+alter table public.join_me_replies
+  add column if not exists spots_requested integer not null default 1;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'join_me_replies_spots_requested_check'
+  ) then
+    alter table public.join_me_replies
+      add constraint join_me_replies_spots_requested_check
+      check (spots_requested >= 1 and spots_requested <= 20);
+  end if;
+end $$;
+
+alter table public.join_me_replies
+  add column if not exists photo_url text not null default '';
+
+alter table public.join_me_replies
+  add column if not exists reply_kind text not null default 'message';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'join_me_replies_reply_kind_check'
+  ) then
+    alter table public.join_me_replies
+      add constraint join_me_replies_reply_kind_check
+      check (reply_kind in ('message', 'join_request', 'location', 'photo', 'split_poll', 'system'));
+  end if;
+end $$;
+
+

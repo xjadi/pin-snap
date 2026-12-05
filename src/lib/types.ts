@@ -92,44 +92,86 @@ export interface Database {
         Row: {
           id: string;
           user_id: string;
+          post_type: "share_cost" | "meetup";
+          category: string;
           title: string;
           city: string;
           country: string;
+          meeting_point: string;
+          destination: string;
           lat: number;
           lng: number;
           start_date: string;
           end_date: string | null;
           schedule_note: string;
           details: string;
+          total_cost: number | null;
+          currency: string;
+          max_spots: number | null;
+          cost_tags: string[];
+          vibe: string;
+          bill_style: string;
+          welcome_tags: string[];
+          is_live_now: boolean;
+          instant_join: boolean;
+          live_chat_enabled: boolean;
           status: "open" | "closed";
           created_at: string;
         };
         Insert: {
           id?: string;
           user_id: string;
+          post_type?: "share_cost" | "meetup";
+          category?: string;
           title: string;
           city: string;
           country?: string;
+          meeting_point?: string;
+          destination?: string;
           lat: number;
           lng: number;
           start_date: string;
           end_date?: string | null;
           schedule_note?: string;
           details?: string;
+          total_cost?: number | null;
+          currency?: string;
+          max_spots?: number | null;
+          cost_tags?: string[];
+          vibe?: string;
+          bill_style?: string;
+          welcome_tags?: string[];
+          is_live_now?: boolean;
+          instant_join?: boolean;
+          live_chat_enabled?: boolean;
           status?: "open" | "closed";
         };
         Update: {
           id?: string;
           user_id?: string;
+          post_type?: "share_cost" | "meetup";
+          category?: string;
           title?: string;
           city?: string;
           country?: string;
+          meeting_point?: string;
+          destination?: string;
           lat?: number;
           lng?: number;
           start_date?: string;
           end_date?: string | null;
           schedule_note?: string;
           details?: string;
+          total_cost?: number | null;
+          currency?: string;
+          max_spots?: number | null;
+          cost_tags?: string[];
+          vibe?: string;
+          bill_style?: string;
+          welcome_tags?: string[];
+          is_live_now?: boolean;
+          instant_join?: boolean;
+          live_chat_enabled?: boolean;
           status?: "open" | "closed";
         };
         Relationships: [
@@ -149,6 +191,15 @@ export interface Database {
           user_id: string;
           body: string;
           intent: "join" | "reply";
+          spots_requested: number;
+          photo_url: string;
+          reply_kind:
+            | "message"
+            | "join_request"
+            | "location"
+            | "photo"
+            | "split_poll"
+            | "system";
           created_at: string;
         };
         Insert: {
@@ -157,6 +208,15 @@ export interface Database {
           user_id: string;
           body: string;
           intent?: "join" | "reply";
+          spots_requested?: number;
+          photo_url?: string;
+          reply_kind?:
+            | "message"
+            | "join_request"
+            | "location"
+            | "photo"
+            | "split_poll"
+            | "system";
         };
         Update: {
           id?: string;
@@ -164,6 +224,15 @@ export interface Database {
           user_id?: string;
           body?: string;
           intent?: "join" | "reply";
+          spots_requested?: number;
+          photo_url?: string;
+          reply_kind?:
+            | "message"
+            | "join_request"
+            | "location"
+            | "photo"
+            | "split_poll"
+            | "system";
         };
         Relationships: [
           {

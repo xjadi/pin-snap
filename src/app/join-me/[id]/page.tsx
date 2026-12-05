@@ -25,13 +25,16 @@ export default async function JoinMeTopicPage({
   if (schemaMissing) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="deckle-note rounded-xl p-8 text-center">
-          <h1 className="font-display text-2xl font-bold text-ink">
-            {t("JoinMe.schemaNoticeTitle")}
-          </h1>
-          <p className="mt-2 text-sm text-ink-muted">
-            {t("JoinMe.schemaNoticeBody")}
-          </p>
+        <div className="overflow-hidden rounded-xl border-2 border-border bg-surface shadow-sm">
+          <div className="airmail-stripe" aria-hidden="true" />
+          <div className="deckle-note m-5 rounded-lg p-8 text-center">
+            <h1 className="font-display text-2xl font-bold text-ink">
+              {t("JoinMe.schemaNoticeTitle")}
+            </h1>
+            <p className="mt-2 text-sm text-ink-muted">
+              {t("JoinMe.schemaNoticeBody")}
+            </p>
+          </div>
         </div>
       </main>
     );
@@ -40,7 +43,7 @@ export default async function JoinMeTopicPage({
   if (!post) notFound();
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+    <main className="mx-auto max-w-5xl px-3 py-4 sm:px-4 sm:py-6">
       <JoinMeThread
         initialPost={post}
         initialReplies={replies}

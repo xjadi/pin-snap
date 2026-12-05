@@ -5,7 +5,17 @@ import * as maplibregl from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 import { formatGemTip, type MapPin } from "@/lib/pin";
-import { formatScheduleRange, type JoinMePost } from "@/lib/joinMe";
+import {
+  calculateCostPerPerson,
+  calculateSpotsFilled,
+  calculateSpotsRemaining,
+  formatCategory,
+  formatCurrencyAmount,
+  formatMeetupVibe,
+  formatScheduleRange,
+  isPostFull,
+  type JoinMePost,
+} from "@/lib/joinMe";
 
 // Centered on Thailand by default.
 const THAILAND_CENTER = { lng: 100.5018, lat: 13.7563 };
@@ -13,7 +23,12 @@ const THAILAND_CENTER = { lng: 100.5018, lat: 13.7563 };
 interface MapViewProps {
   pins: MapPin[];
   joinMePosts?: JoinMePost[];
-  draftMarker?: { lat: number; lng: number; label?: string; variant?: "pin" | "gem" | "join-me" } | null;
+  draftMarker?: {
+    lat: number;
+    lng: number;
+    label?: string;
+    variant?: "pin" | "gem" | "join-me" | "share-cost" | "meetup";
+  } | null;
   locale?: string;
   initialCenter?: [number, number];
   initialZoom?: number;
@@ -44,7 +59,8 @@ function basestyle(dark: boolean): string {
 
 const PIN_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 3l5 5-2 2-1.5-.5L14 13l1.5 5.5-1.5 1.5-4.5-4.5-5 5-1.5-1.5 5-5L3.5 9.5 5 8l5.5 1.5L14 6l-.5-1.5L15.5 3z"/></svg>`;
 const GEM_SVG = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/></svg>`;
-const JOIN_ME_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+const JOIN_ME_SVG = `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
+const SHARE_COST_SVG = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>`;
 
 export default function MapView({
   pins,
@@ -317,33 +333,107 @@ export default function MapView({
     });
   }, [pins, ready, isDark, locale]);
 
-  // Sync "Join Me" markers with a distinct emerald badge icon + dispatch popup.
+  // Sync "Join Me" (Share Cost & Social Meetup) markers with distinct Field Journal badges + dispatch popups.
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
 
     const popupHtmlJoinMe = (post: JoinMePost) => {
-      const popupBg = isDark ? "#1e1711" : "#fcf8f0";
-      const popupText = isDark ? "#f6ede0" : "#1e1610";
-      const popupMuted = isDark ? "#b09b82" : "#6b5844";
-      const accent = post.status === "open"
-        ? isDark ? "#36c275" : "#1b6b4c"
-        : isDark ? "#7c6a58" : "#6b5844";
-      const statusLabel = post.status === "open" ? "OPEN" : "CLOSED";
+      const popupBg = isDark ? "#1e1711" : "#faf6ee";
+      const popupText = isDark ? "#f6ede0" : "#2b2118";
+      const popupMuted = isDark ? "#b09b82" : "#6e5d4f";
+      const popupDivider = isDark ? "#3f3022" : "#d5cab2";
+      const isShareCost = post.post_type === "share_cost";
+      const full = isPostFull(post);
+      const isOpen = post.status === "open" && !full;
+
+      const accent = !isOpen
+        ? isDark
+          ? "#7c6a58"
+          : "#6e5d4f"
+        : isShareCost
+          ? isDark
+            ? "#d46947"
+            : "#9e2a1c"
+          : isDark
+            ? "#4ea884"
+            : "#365f4f";
+
+      const badgeLabel = isShareCost
+        ? locale === "th"
+          ? "หารค่าทริป"
+          : "SHARE COST"
+        : locale === "th"
+          ? "นัดเจอ"
+          : "SOCIAL MEETUP";
+
+      const statusLabel =
+        post.status === "closed"
+          ? locale === "th"
+            ? "ปิดแล้ว"
+            : "CLOSED"
+          : full
+            ? locale === "th"
+              ? "เต็ม"
+              : "FULL"
+            : post.is_live_now
+              ? "● LIVE"
+              : locale === "th"
+                ? "เปิดรับ"
+                : "OPEN";
+
+      const perPerson = isShareCost
+        ? calculateCostPerPerson(post.total_cost, post.max_spots)
+        : null;
+      const spotsFilled = calculateSpotsFilled(post);
+      const spotsLeft = calculateSpotsRemaining(post);
+      const categoryInfo =
+        isShareCost && post.category
+          ? formatCategory(post.category, locale)
+          : !isShareCost && post.vibe
+            ? formatMeetupVibe(post.vibe, locale)
+            : null;
+
       const location = [post.city, post.country].filter(Boolean).join(", ");
+      const routeText =
+        post.meeting_point && post.destination
+          ? `${post.meeting_point} → ${post.destination}`
+          : post.meeting_point || location || "City";
       const schedule = formatScheduleRange(post.start_date, post.end_date, locale);
+
+      const splitRow =
+        perPerson !== null
+          ? `<div style="margin-top:6px;padding:4px 7px;border-radius:5px;border:1px solid ${isDark ? "rgba(78,168,132,0.4)" : "#b8ceb6"};background:${isDark ? "rgba(54,95,79,0.22)" : "#edf3ec"};display:flex;align-items:center;justify-content:space-between;gap:6px;font-family:monospace;font-size:11px;font-weight:700;color:${isDark ? "#7de0b7" : "#264d2d"};">
+              <span>~${escapeHtml(formatCurrencyAmount(perPerson, post.currency, locale))}${locale === "th" ? "/คน" : "/person"}</span>
+              ${post.max_spots ? `<span>${spotsFilled}/${post.max_spots}${spotsLeft !== null ? ` (${spotsLeft} ${locale === "th" ? "ว่าง" : "left"})` : ""}</span>` : ""}
+            </div>`
+          : post.max_spots
+            ? `<div style="margin-top:6px;font-family:monospace;font-size:10px;font-weight:700;color:${accent};">👥 ${spotsFilled}/${post.max_spots} ${locale === "th" ? "ที่นั่ง" : "spots"}</div>`
+            : "";
+
+      const stampRow = categoryInfo
+        ? `<div style="margin-top:4px;font-family:monospace;font-size:10px;font-weight:700;color:${popupMuted};">${escapeHtml(categoryInfo.icon)} ${escapeHtml(categoryInfo.label)}</div>`
+        : "";
+
+      const topBarStyle =
+        isShareCost && isOpen
+          ? `height:6px;width:100%;background:repeating-linear-gradient(-45deg,#9E2A1C 0px,#9E2A1C 8px,#FAF6EE 8px,#FAF6EE 14px,#1E3A5F 14px,#1E3A5F 22px,#FAF6EE 22px,#FAF6EE 28px);`
+          : `height:5px;width:100%;background:${accent};`;
+
       return `
-        <div style="width:228px;overflow:hidden;border-radius:6px;background:${popupBg};">
-          <div style="height:5px;width:100%;background:${accent};"></div>
+        <div style="width:244px;overflow:hidden;border-radius:6px;background:${popupBg};">
+          <div style="${topBarStyle}"></div>
           <div style="padding:10px 11px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;">
-              <span style="font-family:monospace;font-size:10px;font-weight:700;letter-spacing:0.12em;color:${accent};">JOIN ME</span>
-              <span style="font-family:monospace;font-size:9px;font-weight:700;letter-spacing:0.1em;padding:1px 5px;border:1px solid ${accent};border-radius:3px;color:${accent};">${statusLabel}</span>
+              <span style="font-family:monospace;font-size:10px;font-weight:700;letter-spacing:0.1em;color:${accent};">${escapeHtml(badgeLabel)}</span>
+              <span style="font-family:monospace;font-size:9px;font-weight:700;letter-spacing:0.08em;padding:1px 5px;border:1px solid ${accent};border-radius:3px;color:${accent};">${escapeHtml(statusLabel)}</span>
             </div>
             <p style="margin:0;font-size:13px;font-weight:700;line-height:1.25;color:${popupText};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(post.title)}</p>
-            <p style="margin:5px 0 0 0;font-family:monospace;font-size:11px;color:${popupMuted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📍 ${escapeHtml(location || "City")}</p>
-            <p style="margin:2px 0 0 0;font-family:monospace;font-size:11px;font-weight:700;color:${popupText};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📅 ${escapeHtml(schedule)}</p>
-            <div style="margin-top:7px;padding-top:6px;border-top:1px dashed ${isDark ? "#3f3022" : "#d8c7a8"};display:flex;align-items:center;justify-content:space-between;gap:6px;font-family:monospace;font-size:10px;color:${popupMuted};">
+            ${stampRow}
+            ${splitRow}
+            <p style="margin:6px 0 0 0;font-family:monospace;font-size:11px;color:${popupMuted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📍 ${escapeHtml(routeText)}</p>
+            <p style="margin:2px 0 0 0;font-family:monospace;font-size:11px;font-weight:700;color:${popupText};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📅 ${escapeHtml(schedule)}${post.schedule_note ? ` · ${escapeHtml(post.schedule_note)}` : ""}</p>
+            <div style="margin-top:7px;padding-top:6px;border-top:1px dashed ${popupDivider};display:flex;align-items:center;justify-content:space-between;gap:6px;font-family:monospace;font-size:10px;color:${popupMuted};">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">@${escapeHtml(post.owner_display_name)}</span>
               <span style="flex-shrink:0;font-weight:700;color:${accent};">💬 ${post.reply_count}</span>
             </div>
@@ -352,27 +442,61 @@ export default function MapView({
       `;
     };
 
+    const styleJoinMeEl = (el: HTMLElement, post: JoinMePost) => {
+      const isShareCost = post.post_type === "share_cost";
+      const full = isPostFull(post);
+      const isOpen = post.status === "open" && !full;
+      const perPerson = isShareCost
+        ? calculateCostPerPerson(post.total_cost, post.max_spots)
+        : null;
+
+      if (isShareCost) {
+        const priceChip =
+          perPerson !== null
+            ? `<span style="font-family:monospace;font-size:10px;font-weight:800;line-height:1;letter-spacing:-0.02em;white-space:nowrap;">${escapeHtml(formatCurrencyAmount(perPerson, post.currency, locale))}</span>`
+            : "";
+        el.className = `relative flex h-9 items-center justify-center gap-1 rounded-xl border-2 border-white px-2.5 text-white shadow-lg transition hover:opacity-90 focus:outline-none ${
+          isOpen
+            ? "bg-navy ring-2 ring-sun/60"
+            : "bg-ink-muted ring-1 ring-ink-muted/35"
+        }`;
+        el.innerHTML = `${SHARE_COST_SVG}${priceChip}${
+          post.is_live_now && isOpen
+            ? '<span aria-hidden="true" class="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-emerald-500"></span>'
+            : isOpen
+              ? '<span aria-hidden="true" class="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-sun"></span>'
+              : ""
+        }`;
+        el.title = `Share Cost: ${post.title}`;
+        el.setAttribute("aria-label", `Share Cost: ${post.title}`);
+      } else {
+        el.className = `relative flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white text-white shadow-lg transition hover:opacity-85 focus:outline-none ${
+          isOpen
+            ? "bg-verde ring-2 ring-verde/45"
+            : "bg-ink-muted ring-1 ring-ink-muted/35"
+        }`;
+        el.innerHTML = `${JOIN_ME_SVG}${
+          post.is_live_now && isOpen
+            ? '<span aria-hidden="true" class="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-emerald-500"></span>'
+            : isOpen
+              ? '<span aria-hidden="true" class="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-sun"></span>'
+              : ""
+        }`;
+        el.title = `Social Meetup: ${post.title}`;
+        el.setAttribute("aria-label", `Social Meetup: ${post.title}`);
+      }
+    };
+
     const setUpJoinMeMarker = (post: JoinMePost) => {
       const el = document.createElement("button");
       el.type = "button";
-      const isOpen = post.status === "open";
-      // Distinct squircle emerald badge with travelers SVG — clearly different from circular yellow 📌 pins.
-      el.className = `relative flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white text-white shadow-lg transition hover:opacity-85 focus:outline-none ${
-        isOpen ? "bg-verde ring-2 ring-verde/45" : "bg-ink-muted ring-1 ring-ink-muted/35"
-      }`;
-      el.innerHTML = `${JOIN_ME_SVG}${
-        isOpen
-          ? '<span aria-hidden="true" class="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-sun"></span>'
-          : ""
-      }`;
-      el.title = `Join Me: ${post.title}`;
-      el.setAttribute("aria-label", `Join Me: ${post.title}`);
+      styleJoinMeEl(el, post);
 
       const popup = new maplibregl.Popup({
         closeButton: false,
         closeOnClick: false,
         offset: 26,
-        maxWidth: "250px",
+        maxWidth: "260px",
       }).setHTML(popupHtmlJoinMe(post));
 
       const marker = new maplibregl.Marker({ element: el })
@@ -447,16 +571,7 @@ export default function MapView({
       } else {
         const existing = joinMeMarkersRef.current[post.id];
         existing.setLngLat([post.lng, post.lat]);
-        const el = existing.getElement();
-        const isOpen = post.status === "open";
-        el.className = `relative flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white text-white shadow-lg transition hover:opacity-85 focus:outline-none ${
-          isOpen ? "bg-verde ring-2 ring-verde/45" : "bg-ink-muted ring-1 ring-ink-muted/35"
-        }`;
-        el.innerHTML = `${JOIN_ME_SVG}${
-          isOpen
-            ? '<span aria-hidden="true" class="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-white bg-sun"></span>'
-            : ""
-        }`;
+        styleJoinMeEl(existing.getElement(), post);
         existing.getPopup()?.setHTML(popupHtmlJoinMe(post));
       }
     });
@@ -483,6 +598,10 @@ export default function MapView({
         el.className =
           "flex h-10 w-10 items-center justify-center rounded-lg border-2 border-white bg-sun text-white shadow-lg ring-4 ring-sun/35";
         el.innerHTML = GEM_SVG;
+      } else if (variant === "share-cost") {
+        el.className =
+          "flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-navy text-white shadow-lg ring-4 ring-sun/45";
+        el.innerHTML = SHARE_COST_SVG;
       } else {
         el.className =
           "flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-verde text-white shadow-lg ring-4 ring-verde/30";

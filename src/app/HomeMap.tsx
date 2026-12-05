@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import MapView from "@/components/MapView";
 import PinDetailModal, { type PinEditPatch } from "@/components/PinDetailModal";
 import JoinMeDetailModal from "@/components/JoinMeDetailModal";
+import { JoinShareMeetupModal } from "@/components/JoinShareMeetupModal";
 import { JoinMeCard } from "@/components/JoinMeCard";
 import { JoinMeIcon } from "@/components/JoinMeIcon";
 import { GemIcon } from "@/components/GemTipsSelector";
@@ -24,13 +25,23 @@ import {
   type PinSummary,
 } from "@/lib/pin";
 import {
+  filterJoinMeByType,
   filterJoinMePosts,
   isUpcomingPost,
+  MEETUP_VIBES,
   pointsBounds,
+  SHARE_COST_CATEGORIES,
   type JoinMePost,
+  type JoinMePostType,
 } from "@/lib/joinMe";
 
-export type MapLayer = "all" | "pins" | "hidden-gems" | "join-me";
+export type MapLayer =
+  | "all"
+  | "pins"
+  | "hidden-gems"
+  | "share-cost"
+  | "meetup"
+  | "join-me";
 export type HomeTab = "explore" | "join-me" | "hidden-gems" | "map";
 
 export default function HomeMap({
@@ -69,8 +80,29 @@ export default function HomeMap({
   const [activeJoinMe, setActiveJoinMe] = useState<JoinMePost | null>(null);
   const [activeFilter, setActiveFilter] = useState<PinFilter | null>(null);
   const [gemTipFilter, setGemTipFilter] = useState<string>("all");
-  const [joinMeFilter, setJoinMeFilter] = useState<"all" | "open" | "upcoming">("all");
+
+  // Join Me / Share Cost tab filters
+  const [joinMeTypeFilter, setJoinMeTypeFilter] = useState<
+    "all" | JoinMePostType
+  >("all");
+  const [joinMeFilter, setJoinMeFilter] = useState<
+    "all" | "open" | "live" | "upcoming"
+  >("all");
+  const [shareCategoryFilter, setShareCategoryFilter] = useState<string>("all");
+  const [meetupVibeFilter, setMeetupVibeFilter] = useState<string>("all");
+
+  // Composer & Join/Meetup modal state
   const [showJoinMeComposer, setShowJoinMeComposer] = useState(false);
+  const [composerMode, setComposerMode] = useState<JoinMePostType>("share_cost");
+  const [joinModal, setJoinModal] = useState<{
+    open: boolean;
+    post: JoinMePost | null;
+    initialTab: "join" | "meetup";
+  }>({ open: false, post: null, initialTab: "join" });
+  const [toast, setToast] = useState<{
+    message: string;
+    postId?: string;
+  } | null>(null);
 
   const fitNonceRef = useRef(0);
   const contentAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -98,7 +130,7 @@ export default function HomeMap({
   const searchedJoinMe = useMemo(() => {
     if (!q) return localJoinMe;
     return localJoinMe.filter((p) => {
-      const hay = `${p.title} ${p.city} ${p.country} ${p.details} ${p.schedule_note} ${p.owner_display_name}`.toLowerCase();
+      const hay = `${p.title} ${p.city} ${p.country} ${p.meeting_point} ${p.destination} ${p.details} ${p.schedule_note} ${p.owner_display_name}`.toLowerCase();
       return hay.includes(q);
     });
   }, [localJoinMe, q]);
@@ -128,22 +160,72 @@ export default function HomeMap({
     [searchedJoinMe, activeFilter],
   );
 
+  const shareCostPosts = useMemo(
+    () => filterJoinMeByType(filteredJoinMe, "share_cost"),
+    [filteredJoinMe],
+  );
+
+  const meetupPosts = useMemo(
+    () => filterJoinMeByType(filteredJoinMe, "meetup"),
+    [filteredJoinMe],
+  );
+
   const tabJoinMePosts = useMemo(() => {
     return filteredJoinMe.filter((p) => {
+      if (joinMeTypeFilter !== "all" && p.post_type !== joinMeTypeFilter) {
+        return false;
+      }
+      if (
+        joinMeTypeFilter === "share_cost" &&
+        shareCategoryFilter !== "all" &&
+        p.category !== shareCategoryFilter
+      ) {
+        return false;
+      }
+      if (
+        joinMeTypeFilter === "meetup" &&
+        meetupVibeFilter !== "all" &&
+        p.vibe !== meetupVibeFilter
+      ) {
+        return false;
+      }
       if (joinMeFilter === "open" && p.status !== "open") return false;
+      if (
+        joinMeFilter === "live" &&
+        !(p.is_live_now && p.status === "open")
+      ) {
+        return false;
+      }
       if (joinMeFilter === "upcoming" && !isUpcomingPost(p)) return false;
       return true;
     });
-  }, [filteredJoinMe, joinMeFilter]);
+  }, [
+    filteredJoinMe,
+    joinMeTypeFilter,
+    shareCategoryFilter,
+    meetupVibeFilter,
+    joinMeFilter,
+  ]);
 
   const visibleMapPins = useMemo(() => {
-    if (layer === "join-me") return [];
+    if (
+      layer === "join-me" ||
+      layer === "share-cost" ||
+      layer === "meetup"
+    ) {
+      return [];
+    }
     if (layer === "pins") return standardPins;
     if (layer === "hidden-gems") return hiddenGemPins;
     return filteredPins;
   }, [layer, standardPins, hiddenGemPins, filteredPins]);
 
-  const visibleMapJoinMe = layer === "pins" || layer === "hidden-gems" ? [] : filteredJoinMe;
+  const visibleMapJoinMe = useMemo(() => {
+    if (layer === "pins" || layer === "hidden-gems") return [];
+    if (layer === "share-cost") return shareCostPosts;
+    if (layer === "meetup") return meetupPosts;
+    return filteredJoinMe;
+  }, [layer, shareCostPosts, meetupPosts, filteredJoinMe]);
 
   const canEditActive =
     !loading && Boolean(user && active && active.owner_id === user.id);
@@ -158,7 +240,9 @@ export default function HomeMap({
   }
 
   function handleJoinMeUpdated(updated: JoinMePost) {
-    setLocalJoinMe((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setLocalJoinMe((prev) =>
+      prev.map((p) => (p.id === updated.id ? updated : p)),
+    );
     setActiveJoinMe((prev) => (prev && prev.id === updated.id ? updated : prev));
   }
 
@@ -170,7 +254,66 @@ export default function HomeMap({
   function handleJoinMeCreated(created: JoinMePost) {
     setLocalJoinMe((prev) => [created, ...prev]);
     setShowJoinMeComposer(false);
+    setToast({
+      message: t("JoinMe.pinnedSuccessToast", { title: created.title }),
+      postId: created.id,
+    });
     router.refresh();
+  }
+
+  function handleJoined(_reply: unknown, updatedPost: JoinMePost) {
+    handleJoinMeUpdated(updatedPost);
+    setJoinModal({ open: false, post: null, initialTab: "join" });
+    setToast({
+      message: t("JoinMe.joinRequestSent", {
+        host: updatedPost.owner_display_name,
+      }),
+      postId: updatedPost.id,
+    });
+    router.refresh();
+  }
+
+  function handleMeetupCreated(meetupPost: JoinMePost) {
+    setLocalJoinMe((prev) => [meetupPost, ...prev]);
+    setJoinModal({ open: false, post: null, initialTab: "meetup" });
+    setToast({
+      message: t("JoinMe.pinnedSuccessToast", { title: meetupPost.title }),
+      postId: meetupPost.id,
+    });
+    router.refresh();
+  }
+
+  function openShareCostComposer(targetTab?: HomeTab) {
+    if (!isSignedIn) {
+      router.push("/login?next=%2Fjoin-me%3Fcompose%3D1%26mode%3Dshare_cost");
+      return;
+    }
+    if (targetTab) setActiveTab(targetTab);
+    setComposerMode("share_cost");
+    setShowJoinMeComposer(true);
+    setTimeout(() => {
+      contentAnchorRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 50);
+  }
+
+  function openSocialMeetupModal() {
+    if (!isSignedIn) {
+      router.push("/login?next=%2Fjoin-me%3Fcompose%3D1%26mode%3Dmeetup");
+      return;
+    }
+    setShowJoinMeComposer(false);
+    setJoinModal({ open: true, post: null, initialTab: "meetup" });
+  }
+
+  function openJoinTripModal(post: JoinMePost) {
+    if (!isSignedIn) {
+      router.push(`/login?next=${encodeURIComponent(`/join-me/${post.id}`)}`);
+      return;
+    }
+    setJoinModal({ open: true, post, initialTab: "join" });
   }
 
   function fitToPoints(points: Array<{ lat: number; lng: number }>) {
@@ -183,11 +326,19 @@ export default function HomeMap({
 
   function handleLayerChange(nextLayer: MapLayer) {
     setLayer(nextLayer);
-    if (nextLayer === "join-me" && filteredJoinMe.length > 0) {
+    if (nextLayer === "share-cost" && shareCostPosts.length > 0) {
+      fitToPoints(shareCostPosts);
+    } else if (nextLayer === "meetup" && meetupPosts.length > 0) {
+      fitToPoints(meetupPosts);
+    } else if (nextLayer === "join-me" && filteredJoinMe.length > 0) {
       fitToPoints(filteredJoinMe);
     } else if (nextLayer === "hidden-gems" && hiddenGemPins.length > 0) {
       fitToPoints(hiddenGemPins);
-    } else if (nextLayer === "pins" && activeFilter && standardPins.length > 0) {
+    } else if (
+      nextLayer === "pins" &&
+      activeFilter &&
+      standardPins.length > 0
+    ) {
       fitToPoints(standardPins);
     }
   }
@@ -195,13 +346,29 @@ export default function HomeMap({
   function applyFilter(f: PinFilter | null) {
     setActiveFilter(f);
     if (f) {
-      const nextPins = layer === "join-me" ? [] : filterPins(searchedPins, f);
+      const nextPins =
+        layer === "join-me" || layer === "share-cost" || layer === "meetup"
+          ? []
+          : filterPins(searchedPins, f);
       const nextJoinMe =
         layer === "pins" || layer === "hidden-gems"
           ? []
-          : filterJoinMePosts(searchedJoinMe, f);
+          : layer === "share-cost"
+            ? filterJoinMeByType(
+                filterJoinMePosts(searchedJoinMe, f),
+                "share_cost",
+              )
+            : layer === "meetup"
+              ? filterJoinMeByType(
+                  filterJoinMePosts(searchedJoinMe, f),
+                  "meetup",
+                )
+              : filterJoinMePosts(searchedJoinMe, f);
       fitToPoints([...nextPins, ...nextJoinMe]);
-      contentAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      contentAnchorRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
     } else {
       setFitBoundsState(null);
     }
@@ -211,13 +378,20 @@ export default function HomeMap({
     setActiveTab("map");
     if (targetLayer) handleLayerChange(targetLayer);
     setTimeout(() => {
-      contentAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      contentAnchorRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
     }, 50);
   }
 
   const tabs: Array<{ id: HomeTab; label: string; count?: number }> = [
     { id: "explore", label: t("HomeTabs.tabExplore") },
-    { id: "join-me", label: t("HomeTabs.tabJoinMe"), count: searchedJoinMe.length },
+    {
+      id: "join-me",
+      label: t("HomeTabs.tabJoinMe"),
+      count: searchedJoinMe.length,
+    },
     {
       id: "hidden-gems",
       label: t("HomeTabs.tabHiddenGems"),
@@ -228,19 +402,21 @@ export default function HomeMap({
 
   return (
     <>
-      {/* Main Archival Sheet matching home.png */}
+      {/* Main Archival Sheet */}
       <div className="archival-sheet overflow-hidden">
         <div className="airmail-stripe" />
 
         <div className="p-4 sm:p-6">
-          {/* Double-bordered Hero Banner matching home.png */}
+          {/* Double-bordered Hero Banner */}
           <section className="archival-double-frame rounded-xs px-5 py-7 text-center sm:px-8 sm:py-9">
             <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
               {t("HomeTabs.heroTitle")}
             </h1>
             <p className="font-display mt-1 text-xl font-bold tracking-tight sm:text-2xl">
               <span className="text-navy">{t("HomeTabs.heroLineLead")}</span>{" "}
-              <span className="text-magenta">{t("HomeTabs.heroLineAccent")}</span>
+              <span className="text-magenta">
+                {t("HomeTabs.heroLineAccent")}
+              </span>
             </p>
             <p className="mx-auto mt-2.5 max-w-xl text-sm text-ink-muted">
               {t("HomeTabs.heroSubtitle")}
@@ -262,23 +438,62 @@ export default function HomeMap({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab("join-me");
-                  if (isSignedIn) setShowJoinMeComposer(true);
-                }}
+                onClick={() => openShareCostComposer("join-me")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-magenta/50 bg-magenta/10 px-4 py-2 text-xs font-semibold text-magenta transition hover:bg-magenta hover:text-white sm:text-sm"
+              >
+                <span aria-hidden>💳</span>
+                <span>{t("JoinMe.createShareCostCta")}</span>
+              </button>
+              <button
+                type="button"
+                onClick={openSocialMeetupModal}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-verde/50 bg-verde/10 px-4 py-2 text-xs font-semibold text-verde transition hover:bg-verde hover:text-white sm:text-sm"
               >
                 <JoinMeIcon className="h-3.5 w-3.5" />
-                <span>{t("JoinMe.newPostCta")}</span>
+                <span>{t("JoinMe.postMeetupCta")}</span>
               </button>
             </div>
           </section>
+
+          {/* Pin / Join Confirmation Banner */}
+          {toast && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-verde/45 bg-verde/12 px-4 py-2.5 text-verde"
+            >
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold sm:text-sm">
+                <span aria-hidden>✓</span>
+                <span>{toast.message}</span>
+                {toast.postId && (
+                  <Link
+                    href={`/join-me/${toast.postId}`}
+                    className="font-typewriter underline hover:opacity-80"
+                  >
+                    {t("JoinMe.openGroupChat")} →
+                  </Link>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                aria-label={t("JoinMe.cancel")}
+                className="font-typewriter rounded px-2 py-0.5 text-xs font-bold hover:bg-verde/15"
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
           {/* Active Search Query Notice */}
           {initialQuery && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-surface-2/65 px-3.5 py-2 text-xs">
               <span className="font-typewriter text-ink">
-                🔎 {t("HomeTabs.emptySearch", { query: initialQuery }).replace("No entries match", "Filtering by")}
+                🔎{" "}
+                {t("HomeTabs.emptySearch", { query: initialQuery }).replace(
+                  "No entries match",
+                  "Filtering by",
+                )}
               </span>
               <Link
                 href="/"
@@ -289,7 +504,7 @@ export default function HomeMap({
             </div>
           )}
 
-          {/* Folder Tabs Bar attached to content panel (exact home.png geometry) */}
+          {/* Folder Tabs Bar attached to content panel */}
           <div
             ref={contentAnchorRef}
             id="community-map"
@@ -365,7 +580,7 @@ export default function HomeMap({
                     </div>
                   )}
 
-                  {/* Quick Join Me Preview Strip at bottom of Explore Feed */}
+                  {/* Quick Share Cost & Join Me Preview Strip at bottom of Explore Feed */}
                   {searchedJoinMe.length > 0 && (
                     <section className="border-t border-dashed border-border pt-6">
                       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -374,6 +589,9 @@ export default function HomeMap({
                           <h2 className="font-display text-base font-bold text-ink">
                             {t("JoinMe.boardTitle")}
                           </h2>
+                          <span className="font-typewriter rounded bg-magenta/10 px-2 py-0.5 text-[10px] font-bold uppercase text-magenta">
+                            {t("HomeTabs.shareCostBracket")}
+                          </span>
                         </div>
                         <button
                           type="button"
@@ -385,7 +603,13 @@ export default function HomeMap({
                       </div>
                       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {searchedJoinMe.slice(0, 3).map((post) => (
-                          <JoinMeCard key={post.id} post={post} locale={locale} />
+                          <JoinMeCard
+                            key={post.id}
+                            post={post}
+                            locale={locale}
+                            currentUserId={user?.id}
+                            onJoinClick={openJoinTripModal}
+                          />
                         ))}
                       </div>
                     </section>
@@ -393,90 +617,238 @@ export default function HomeMap({
                 </div>
               )}
 
-              {/* TAB 2: JOIN ME MODULE */}
+              {/* TAB 2: JOIN ME & SHARE COST MODULE */}
               {activeTab === "join-me" && (
                 <div className="space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-2/55 p-4">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <JoinMeIcon className="h-4 w-4 text-verde" />
-                        <h2 className="font-display text-lg font-bold text-ink">
-                          {t("JoinMe.boardTitle")}
-                        </h2>
+                  <div className="overflow-hidden rounded-xl border border-border bg-surface-2/55">
+                    <div className="airmail-stripe" aria-hidden />
+                    <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+                      <div>
+                        <span className="font-typewriter text-[10px] font-bold uppercase tracking-[0.14em] text-magenta">
+                          {joinMeTypeFilter === "meetup"
+                            ? t("JoinMe.kickerMeetup")
+                            : t("JoinMe.kickerShareCost")}
+                        </span>
+                        <div className="mt-1 flex items-center gap-2">
+                          <JoinMeIcon className="h-4 w-4 text-verde" />
+                          <h2 className="font-display text-lg font-bold text-ink">
+                            {t("JoinMe.boardTitle")}
+                          </h2>
+                        </div>
+                        <p className="mt-0.5 text-xs text-ink-muted">
+                          {joinMeTypeFilter === "meetup"
+                            ? t("JoinMe.subtextMeetup")
+                            : t("JoinMe.subtextShareCost")}
+                        </p>
                       </div>
-                      <p className="mt-0.5 text-xs text-ink-muted">
-                        {t("JoinMe.boardSubtitle")}
-                      </p>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openMapTab("join-me")}
-                        className="font-typewriter rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-bold text-ink transition hover:border-verde hover:text-verde"
-                      >
-                        🗺️ {t("JoinMe.viewOnMap")}
-                      </button>
-
-                      {isSignedIn ? (
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setShowJoinMeComposer((v) => !v)}
-                          className="font-typewriter rounded-lg bg-verde px-3.5 py-1.5 text-xs font-bold text-white shadow-xs transition hover:opacity-95"
+                          onClick={() =>
+                            openMapTab(
+                              joinMeTypeFilter === "share_cost"
+                                ? "share-cost"
+                                : joinMeTypeFilter === "meetup"
+                                  ? "meetup"
+                                  : "join-me",
+                            )
+                          }
+                          className="font-typewriter rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-bold text-ink transition hover:border-magenta hover:text-magenta"
                         >
-                          {showJoinMeComposer ? t("JoinMe.cancel") : t("JoinMe.newPostCta")}
+                          🗺️ {t("JoinMe.viewOnMap")}
                         </button>
-                      ) : (
-                        <Link
-                          href="/login?next=%2Fjoin-me%3Fcompose%3D1"
-                          className="font-typewriter rounded-lg bg-verde px-3.5 py-1.5 text-xs font-bold text-white shadow-xs"
-                        >
-                          {t("JoinMe.signInToPost")}
-                        </Link>
-                      )}
+
+                        {isSignedIn ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={openSocialMeetupModal}
+                              className="font-typewriter rounded-lg border border-verde/55 bg-verde/12 px-3 py-1.5 text-xs font-bold text-verde transition hover:bg-verde hover:text-white"
+                            >
+                              🧭 {t("JoinMe.postMeetupCta")}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                showJoinMeComposer
+                                  ? setShowJoinMeComposer(false)
+                                  : openShareCostComposer()
+                              }
+                              className="font-typewriter rounded-lg bg-magenta px-3.5 py-1.5 text-xs font-bold text-white shadow-[0_2px_0_rgba(92,24,12,0.55)] transition hover:opacity-95"
+                            >
+                              {showJoinMeComposer
+                                ? t("JoinMe.cancel")
+                                : `💳 ${t("JoinMe.createShareCostHostCta")}`}
+                            </button>
+                          </>
+                        ) : (
+                          <Link
+                            href="/login?next=%2Fjoin-me%3Fcompose%3D1%26mode%3Dshare_cost"
+                            className="font-typewriter rounded-lg bg-magenta px-3.5 py-1.5 text-xs font-bold text-white shadow-xs"
+                          >
+                            {t("JoinMe.signInToPost")}
+                          </Link>
+                        )}
+                      </div>
                     </div>
                   </div>
 
                   {showJoinMeComposer && isSignedIn && (
                     <JoinMeComposer
                       existingPosts={localJoinMe}
+                      initialMode={composerMode}
                       locale={locale}
                       onSaved={handleJoinMeCreated}
                       onCancel={() => setShowJoinMeComposer(false)}
                     />
                   )}
 
-                  {/* Sub-filters */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-typewriter inline-flex rounded-lg border border-border bg-surface-2/70 p-0.5 text-xs">
-                      {(
-                        [
-                          ["all", t("JoinMe.filterAll")],
-                          ["open", t("JoinMe.filterOpen")],
-                          ["upcoming", t("JoinMe.filterUpcoming")],
-                        ] as const
-                      ).map(([key, label]) => (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => setJoinMeFilter(key)}
-                          className={`rounded-md px-3 py-1 font-bold uppercase tracking-wider transition ${
-                            joinMeFilter === key
-                              ? "bg-verde text-white"
-                              : "text-ink-muted hover:text-ink"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
+                  {/* Type Switcher + Sub-filters */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {/* Post Type Pills */}
+                        <div className="font-typewriter inline-flex rounded-lg border border-border bg-surface-2/80 p-0.5 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setJoinMeTypeFilter("all");
+                              setShareCategoryFilter("all");
+                              setMeetupVibeFilter("all");
+                            }}
+                            className={`rounded-md px-2.5 py-1 font-bold uppercase tracking-wider transition ${
+                              joinMeTypeFilter === "all"
+                                ? "bg-ink text-paper"
+                                : "text-ink-muted hover:text-ink"
+                            }`}
+                          >
+                            {t("JoinMe.filterAll")} ({filteredJoinMe.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setJoinMeTypeFilter("share_cost");
+                              setMeetupVibeFilter("all");
+                            }}
+                            className={`rounded-md px-2.5 py-1 font-bold uppercase tracking-wider transition ${
+                              joinMeTypeFilter === "share_cost"
+                                ? "bg-magenta text-white"
+                                : "text-ink-muted hover:text-ink"
+                            }`}
+                          >
+                            💳 {t("JoinMe.filterShareCost")} (
+                            {shareCostPosts.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setJoinMeTypeFilter("meetup");
+                              setShareCategoryFilter("all");
+                            }}
+                            className={`rounded-md px-2.5 py-1 font-bold uppercase tracking-wider transition ${
+                              joinMeTypeFilter === "meetup"
+                                ? "bg-verde text-white"
+                                : "text-ink-muted hover:text-ink"
+                            }`}
+                          >
+                            🧭 {t("JoinMe.filterMeetup")} ({meetupPosts.length})
+                          </button>
+                        </div>
+
+                        {/* Status Filter Pills */}
+                        <div className="font-typewriter inline-flex rounded-lg border border-border bg-surface-2/70 p-0.5 text-xs">
+                          {(
+                            [
+                              ["all", t("JoinMe.filterAll")],
+                              ["open", t("JoinMe.filterOpen")],
+                              ["live", `● ${t("JoinMe.filterLiveNow")}`],
+                              ["upcoming", t("JoinMe.filterUpcoming")],
+                            ] as const
+                          ).map(([key, label]) => (
+                            <button
+                              key={key}
+                              type="button"
+                              onClick={() => setJoinMeFilter(key)}
+                              className={`rounded-md px-2.5 py-1 font-bold uppercase tracking-wider transition ${
+                                joinMeFilter === key
+                                  ? key === "live"
+                                    ? "bg-emerald-700 text-white"
+                                    : "bg-navy text-white"
+                                  : "text-ink-muted hover:text-ink"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <Link
+                        href="/join-me"
+                        className="font-typewriter text-xs font-bold text-verde hover:underline"
+                      >
+                        {t("JoinMe.openBoard")}
+                      </Link>
                     </div>
 
-                    <Link
-                      href="/join-me"
-                      className="font-typewriter text-xs font-bold text-verde hover:underline"
-                    >
-                      {t("JoinMe.openBoard")}
-                    </Link>
+                    {/* Category Chips for Share Cost */}
+                    {joinMeTypeFilter === "share_cost" && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {SHARE_COST_CATEGORIES.map((cat) => {
+                          const selected = shareCategoryFilter === cat.id;
+                          return (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() =>
+                                setShareCategoryFilter(
+                                  selected ? "all" : cat.id,
+                                )
+                              }
+                              className={`inline-flex items-center gap-1 rounded-sm border px-2.5 py-1 text-xs font-semibold transition ${
+                                selected
+                                  ? "border-sun bg-sun/25 text-ink"
+                                  : "border-dashed border-border bg-surface text-ink-muted hover:text-ink"
+                              }`}
+                            >
+                              <span aria-hidden>{cat.icon}</span>
+                              <span>
+                                {locale === "th" ? cat.labelTh : cat.labelEn}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Vibe Chips for Social Meetups */}
+                    {joinMeTypeFilter === "meetup" && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {MEETUP_VIBES.map((v) => {
+                          const selected = meetupVibeFilter === v.id;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() =>
+                                setMeetupVibeFilter(selected ? "all" : v.id)
+                              }
+                              className={`inline-flex items-center gap-1 rounded-sm border px-2.5 py-1 text-xs font-semibold transition ${
+                                selected
+                                  ? "border-verde bg-verde text-white"
+                                  : "border-dashed border-border bg-surface text-ink-muted hover:text-ink"
+                              }`}
+                            >
+                              <span aria-hidden>{v.icon}</span>
+                              <span>
+                                {locale === "th" ? v.labelTh : v.labelEn}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   {tabJoinMePosts.length === 0 ? (
@@ -488,7 +860,13 @@ export default function HomeMap({
                   ) : (
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       {tabJoinMePosts.map((post) => (
-                        <JoinMeCard key={post.id} post={post} locale={locale} />
+                        <JoinMeCard
+                          key={post.id}
+                          post={post}
+                          locale={locale}
+                          currentUserId={user?.id}
+                          onJoinClick={openJoinTripModal}
+                        />
                       ))}
                     </div>
                   )}
@@ -516,7 +894,11 @@ export default function HomeMap({
                             className="inline-flex items-center gap-1 rounded-full border border-sun/40 bg-surface px-3 py-1 text-xs font-semibold text-ink"
                           >
                             <span>{preset.icon}</span>
-                            <span>{locale === "th" ? preset.labelTh : preset.labelEn}</span>
+                            <span>
+                              {locale === "th"
+                                ? preset.labelTh
+                                : preset.labelEn}
+                            </span>
                           </span>
                         ))}
                       </div>
@@ -573,7 +955,8 @@ export default function HomeMap({
                               : "border-border bg-surface-2 text-ink-muted hover:text-ink"
                           }`}
                         >
-                          {t("HiddenGem.filterAllTips")} ({hiddenGemPins.length})
+                          {t("HiddenGem.filterAllTips")} ({hiddenGemPins.length}
+                          )
                         </button>
                         {GEM_TIP_PRESETS.map((preset) => {
                           const count = hiddenGemPins.filter((p) =>
@@ -595,7 +978,9 @@ export default function HomeMap({
                             >
                               <span aria-hidden>{preset.icon}</span>
                               <span>
-                                {locale === "th" ? preset.labelTh : preset.labelEn}
+                                {locale === "th"
+                                  ? preset.labelTh
+                                  : preset.labelEn}
                               </span>
                               {count > 0 && (
                                 <span className="font-typewriter text-[10px] opacity-80">
@@ -637,10 +1022,61 @@ export default function HomeMap({
                 </div>
               )}
 
-              {/* TAB 4: COMMUNITY MAP */}
+              {/* TAB 4: COMMUNITY MAP & LIVE SHARE COST DISPATCH */}
               {activeTab === "map" && (
                 <div className="space-y-6">
-                  {/* Map Layer Filter Bar: All | Pins | Hidden Gems (members) | Join Me */}
+                  {/* Live Traveler Dispatch Action Strip (from Template 1) */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border bg-surface-2/65 px-4 py-3">
+                    <div className="flex flex-col gap-0.5">
+                      <span className="font-typewriter text-[10px] font-bold uppercase tracking-[0.14em] text-magenta">
+                        {t("JoinMe.kickerShareCost")}
+                      </span>
+                      <p className="text-xs text-ink-muted">
+                        {t("JoinMe.subtextShareCost")}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={openSocialMeetupModal}
+                        className="font-typewriter inline-flex items-center gap-1.5 rounded-lg border border-verde/55 bg-surface px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-verde transition hover:bg-verde hover:text-white"
+                      >
+                        <span aria-hidden>🧭</span>
+                        <span>{t("JoinMe.postMeetupCta")}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          showJoinMeComposer
+                            ? setShowJoinMeComposer(false)
+                            : openShareCostComposer()
+                        }
+                        className="font-typewriter inline-flex items-center gap-1.5 rounded-lg bg-magenta px-3.5 py-1.5 text-xs font-bold uppercase tracking-wider text-white shadow-[0_2px_0_rgba(92,24,12,0.55)] transition hover:opacity-95"
+                      >
+                        <span aria-hidden>💳</span>
+                        <span>
+                          {showJoinMeComposer
+                            ? t("JoinMe.cancel")
+                            : t("JoinMe.createShareCostHostCta")}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Inline Share Cost Composer when triggered from Community Map */}
+                  {showJoinMeComposer && isSignedIn && (
+                    <JoinMeComposer
+                      existingPosts={localJoinMe}
+                      initialMode={composerMode}
+                      locale={locale}
+                      onSaved={handleJoinMeCreated}
+                      onCancel={() => setShowJoinMeComposer(false)}
+                    />
+                  )}
+
+                  {/* Map Layer Filter Bar: All | Pins | Hidden Gems (members) | Share Cost | Meetups | Join Me */}
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       {activeFilter && (
@@ -650,7 +1086,9 @@ export default function HomeMap({
                           className="luggage-tag cursor-pointer transition hover:opacity-85"
                         >
                           {activeFilter.type === "country" && (
-                            <span aria-hidden>{countryFlag(activeFilter.value)}</span>
+                            <span aria-hidden>
+                              {countryFlag(activeFilter.value)}
+                            </span>
                           )}
                           <span>{activeFilter.value}</span>
                           <span className="text-magenta">✕</span>
@@ -661,7 +1099,7 @@ export default function HomeMap({
                     <div
                       role="group"
                       aria-label="Map filter"
-                      className="font-typewriter inline-flex flex-wrap items-center rounded-lg border border-border bg-surface-2/85 p-0.5 text-xs"
+                      className="font-typewriter inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-surface-2/85 p-1 text-xs"
                     >
                       <button
                         type="button"
@@ -691,7 +1129,9 @@ export default function HomeMap({
                       >
                         <span aria-hidden>📌</span>
                         <span>{t("Map.filterPins")}</span>
-                        <span className="opacity-80">{standardPins.length}</span>
+                        <span className="opacity-80">
+                          {standardPins.length}
+                        </span>
                       </button>
 
                       {isSignedIn && (
@@ -707,9 +1147,43 @@ export default function HomeMap({
                         >
                           <GemIcon className="h-3.5 w-3.5" />
                           <span>{t("Map.filterHiddenGems")}</span>
-                          <span className="opacity-85">{hiddenGemPins.length}</span>
+                          <span className="opacity-85">
+                            {hiddenGemPins.length}
+                          </span>
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleLayerChange("share-cost")}
+                        aria-pressed={layer === "share-cost"}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-bold uppercase tracking-wider transition ${
+                          layer === "share-cost"
+                            ? "bg-navy text-white"
+                            : "text-navy hover:bg-navy/10"
+                        }`}
+                      >
+                        <span aria-hidden>💳</span>
+                        <span>{t("Map.filterShareCost")}</span>
+                        <span className="opacity-85">
+                          {shareCostPosts.length}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleLayerChange("meetup")}
+                        aria-pressed={layer === "meetup"}
+                        className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-bold uppercase tracking-wider transition ${
+                          layer === "meetup"
+                            ? "bg-verde text-white"
+                            : "text-verde hover:bg-verde/10"
+                        }`}
+                      >
+                        <span aria-hidden>🧭</span>
+                        <span>{t("Map.filterMeetup")}</span>
+                        <span className="opacity-85">{meetupPosts.length}</span>
+                      </button>
 
                       <button
                         type="button"
@@ -718,12 +1192,14 @@ export default function HomeMap({
                         className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-bold uppercase tracking-wider transition ${
                           layer === "join-me"
                             ? "bg-verde text-white"
-                            : "text-verde hover:bg-verde/10"
+                            : "text-ink-muted hover:text-ink"
                         }`}
                       >
                         <JoinMeIcon className="h-3.5 w-3.5" />
                         <span>{t("Map.filterJoinMe")}</span>
-                        <span className="opacity-85">{filteredJoinMe.length}</span>
+                        <span className="opacity-85">
+                          {filteredJoinMe.length}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -761,16 +1237,28 @@ export default function HomeMap({
                             {t("Map.legendPins")} ({standardPins.length})
                           </span>
                         )}
-                        {isSignedIn && (layer === "all" || layer === "hidden-gems") && (
-                          <span className="inline-flex items-center gap-1.5 text-sun">
-                            <GemIcon className="h-3.5 w-3.5" />
-                            {t("Map.legendHiddenGems")} ({hiddenGemPins.length})
+                        {isSignedIn &&
+                          (layer === "all" || layer === "hidden-gems") && (
+                            <span className="inline-flex items-center gap-1.5 text-sun">
+                              <GemIcon className="h-3.5 w-3.5" />
+                              {t("Map.legendHiddenGems")} ({hiddenGemPins.length}
+                              )
+                            </span>
+                          )}
+                        {(layer === "all" ||
+                          layer === "share-cost" ||
+                          layer === "join-me") && (
+                          <span className="inline-flex items-center gap-1.5 text-navy">
+                            <span className="inline-block h-3 w-3 rounded-xs bg-navy ring-1 ring-sun" />
+                            {t("Map.legendShareCost")} ({shareCostPosts.length})
                           </span>
                         )}
-                        {(layer === "all" || layer === "join-me") && (
+                        {(layer === "all" ||
+                          layer === "meetup" ||
+                          layer === "join-me") && (
                           <span className="inline-flex items-center gap-1.5 text-verde">
                             <JoinMeIcon className="h-3.5 w-3.5" />
-                            {t("Map.legendJoinMe")} ({filteredJoinMe.length})
+                            {t("Map.legendMeetup")} ({meetupPosts.length})
                           </span>
                         )}
                       </div>
@@ -783,6 +1271,55 @@ export default function HomeMap({
                       </Link>
                     </div>
                   </div>
+
+                  {/* Live Share Cost & Meetup Cards Strip under Community Map */}
+                  {visibleMapJoinMe.length > 0 && (
+                    <section className="space-y-3 border-t border-dashed border-border pt-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span aria-hidden>
+                            {layer === "meetup" ? "🧭" : "💳"}
+                          </span>
+                          <h3 className="font-display text-base font-bold text-ink">
+                            {layer === "share-cost"
+                              ? t("Map.filterShareCost")
+                              : layer === "meetup"
+                                ? t("Map.filterMeetup")
+                                : t("JoinMe.boardTitle")}
+                          </h3>
+                          <span className="font-typewriter rounded-full bg-surface-2 px-2 py-0.5 text-[10px] font-bold text-ink-muted">
+                            {visibleMapJoinMe.length}
+                          </span>
+                        </div>
+
+                        <Link
+                          href={
+                            layer === "share-cost"
+                              ? "/join-me?type=share_cost"
+                              : layer === "meetup"
+                                ? "/join-me?type=meetup"
+                                : "/join-me"
+                          }
+                          className="font-typewriter text-xs font-bold text-magenta hover:underline"
+                        >
+                          {t("JoinMe.openBoard")}
+                        </Link>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {visibleMapJoinMe.slice(0, 6).map((post) => (
+                          <JoinMeCard
+                            key={post.id}
+                            post={post}
+                            locale={locale}
+                            currentUserId={user?.id}
+                            onClick={() => setActiveJoinMe(post)}
+                            onJoinClick={openJoinTripModal}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  )}
 
                   {/* Country/City Running Log */}
                   {summary && title && (
@@ -821,6 +1358,19 @@ export default function HomeMap({
           onClose={() => setActiveJoinMe(null)}
           onPostUpdated={handleJoinMeUpdated}
           onPostDeleted={handleJoinMeDeleted}
+        />
+      )}
+
+      {joinModal.open && (
+        <JoinShareMeetupModal
+          post={joinModal.post}
+          initialTab={joinModal.initialTab}
+          locale={locale}
+          onClose={() =>
+            setJoinModal({ open: false, post: null, initialTab: "join" })
+          }
+          onJoined={handleJoined}
+          onMeetupCreated={handleMeetupCreated}
         />
       )}
     </>

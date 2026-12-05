@@ -2,16 +2,25 @@ import { createClient } from "@/lib/supabase/server";
 import { getLocale, getTranslations } from "next-intl/server";
 import { fetchJoinMePosts } from "@/lib/joinMeQueries";
 import JoinMeBoard from "@/app/join-me/JoinMeBoard";
+import type { JoinMePostType } from "@/lib/joinMe";
 
 export const dynamic = "force-dynamic";
 
 export default async function JoinMePage({
   searchParams,
 }: {
-  searchParams?: Promise<{ compose?: string }>;
+  searchParams?: Promise<{
+    compose?: string;
+    mode?: string;
+    type?: string;
+  }>;
 }) {
   const sp = searchParams ? await searchParams : undefined;
   const initialCompose = sp?.compose === "1";
+  const initialMode: JoinMePostType =
+    sp?.mode === "meetup" ? "meetup" : "share_cost";
+  const initialType: "all" | JoinMePostType =
+    sp?.type === "share_cost" || sp?.type === "meetup" ? sp.type : "all";
 
   const t = await getTranslations();
   const locale = await getLocale();
@@ -40,6 +49,8 @@ export default async function JoinMePage({
           initialPosts={posts}
           locale={locale}
           initialCompose={initialCompose}
+          initialMode={initialMode}
+          initialType={initialType}
         />
       )}
     </main>
