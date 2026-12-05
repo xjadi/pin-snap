@@ -3,6 +3,7 @@ import { Kanit, IBM_Plex_Sans_Thai, Geist_Mono, Courier_Prime } from "next/font/
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
+import { BottomNav } from "@/components/BottomNav";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { TranslationsProvider } from "@/components/TranslationsProvider";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
@@ -62,7 +63,8 @@ export default async function RootLayout({
           <TranslationsProvider locale={locale} messages={messages}>
             <AuthProvider>
               <Navbar />
-              {children}
+              <div className="pb-24">{children}</div>
+              <BottomNav />
             </AuthProvider>
           </TranslationsProvider>
         </ThemeProvider>

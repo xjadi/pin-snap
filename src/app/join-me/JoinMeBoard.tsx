@@ -53,7 +53,7 @@ export default function JoinMeBoard({
   return (
     <div className="space-y-6">
       {/* Board Header */}
-      <div className="relative overflow-hidden rounded-xl border-2 border-border bg-surface shadow-sm">
+      <div className="archival-sheet relative overflow-hidden">
         <div className="airmail-stripe" />
         <div className="flex flex-wrap items-end justify-between gap-4 p-5 sm:p-7">
           <div className="max-w-2xl">
@@ -72,7 +72,7 @@ export default function JoinMeBoard({
 
           <div className="flex flex-wrap items-center gap-2.5">
             <Link
-              href="/?layer=join-me#community-map"
+              href="/?tab=map&layer=join-me#community-map"
               className="font-typewriter inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-ink transition hover:border-verde hover:text-verde"
             >
               🗺️ {t("viewOnMap")}

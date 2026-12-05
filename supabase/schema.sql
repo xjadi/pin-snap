@@ -212,3 +212,24 @@ drop policy if exists "join_me_replies_delete_self" on public.join_me_replies;
 create policy "join_me_replies_delete_self"
   on public.join_me_replies for delete
   using (auth.uid() = user_id);
+
+-- =====================================================================
+-- Migration: "Hidden Gem" pins — member-only secret spots with tip tags
+-- Members can flag a pin as a Hidden Gem and tag useful insider tips
+-- (e.g. cash_only, low_crowd, pet_friendly, or custom tags).
+-- RLS restricts Hidden Gems so only signed-in members can view them.
+-- Safe to re-run.
+-- =====================================================================
+alter table public.pins
+  add column if not exists is_hidden_gem boolean not null default false;
+
+alter table public.pins
+  add column if not exists gem_tips text[] not null default '{}';
+
+create index if not exists pins_is_hidden_gem_idx on public.pins (is_hidden_gem);
+
+drop policy if exists "pins_read_all" on public.pins;
+create policy "pins_read_all"
+  on public.pins for select
+  using (not is_hidden_gem or auth.uid() is not null);
+

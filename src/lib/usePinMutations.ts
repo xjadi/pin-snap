@@ -11,6 +11,8 @@ import type { MapPin } from "@/lib/pin";
 import type { PinEditPatch } from "@/components/PinDetailModal";
 
 const SELECT =
+  "id, photo_url, lat, lng, city, country, notes, created_at, user_id, title, visited_at, tags, is_hidden_gem, gem_tips";
+const LEGACY_SELECT =
   "id, photo_url, lat, lng, city, country, notes, created_at, user_id, title, visited_at, tags";
 
 /** Best-effort removal of a stored photo (Supabase Storage or legacy Drive). */
@@ -56,7 +58,7 @@ export function usePinMutations() {
         .eq("id", id)
         .single();
 
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from("pins")
         .update({
           photo_url: patch.photo_url,
@@ -68,48 +70,69 @@ export function usePinMutations() {
           title: patch.title,
           visited_at: patch.visited_at,
           tags: patch.tags,
+          is_hidden_gem: patch.is_hidden_gem ?? false,
+          gem_tips: patch.gem_tips ?? [],
         })
         .eq("id", id)
         .select(SELECT)
         .single();
 
+      if (
+        error &&
+        (error.code === "42703" ||
+          error.code === "PGRST204" ||
+          error.message.includes("is_hidden_gem") ||
+          error.message.includes("gem_tips"))
+      ) {
+        const legacyRes = await supabase
+          .from("pins")
+          .update({
+            photo_url: patch.photo_url,
+            lat: patch.lat,
+            lng: patch.lng,
+            city: patch.city,
+            country: patch.country,
+            notes: patch.notes,
+            title: patch.title,
+            visited_at: patch.visited_at,
+            tags: patch.tags,
+          })
+          .eq("id", id)
+          .select(LEGACY_SELECT)
+          .single();
+        data = legacyRes.data
+          ? {
+              ...legacyRes.data,
+              is_hidden_gem: patch.is_hidden_gem ?? false,
+              gem_tips: patch.gem_tips ?? [],
+            }
+          : null;
+        error = legacyRes.error;
+      }
+
       if (error || !data) {
         return { ok: false };
       }
 
+      const updatedFields = {
+        photo_url: data.photo_url,
+        lat: data.lat,
+        lng: data.lng,
+        city: data.city,
+        country: data.country,
+        notes: data.notes,
+        title: data.title,
+        visited_at: data.visited_at,
+        tags: data.tags,
+        is_hidden_gem: Boolean(data.is_hidden_gem),
+        gem_tips: Array.isArray(data.gem_tips) ? data.gem_tips : [],
+      };
+
       opts.setPins((prev) =>
-        prev.map((p) =>
-          p.id === id
-            ? {
-                ...p,
-                photo_url: data.photo_url,
-                lat: data.lat,
-                lng: data.lng,
-                city: data.city,
-                country: data.country,
-                notes: data.notes,
-                title: data.title,
-                visited_at: data.visited_at,
-                tags: data.tags,
-              }
-            : p,
-        ),
+        prev.map((p) => (p.id === id ? { ...p, ...updatedFields } : p)),
       );
       opts.setActive?.((prev) =>
-        prev && prev.id === id
-          ? {
-              ...prev,
-              photo_url: data.photo_url,
-              lat: data.lat,
-              lng: data.lng,
-              city: data.city,
-              country: data.country,
-              notes: data.notes,
-              title: data.title,
-              visited_at: data.visited_at,
-              tags: data.tags,
-            }
-          : prev,
+        prev && prev.id === id ? { ...prev, ...updatedFields } : prev,
       );
 
       router.refresh();

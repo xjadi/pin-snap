@@ -13,6 +13,43 @@ export interface MapPin {
   title: string | null;
   visited_at: string | null;
   tags: string | null;
+  is_hidden_gem: boolean;
+  gem_tips: string[];
+}
+
+export interface GemTipPreset {
+  id: string;
+  icon: string;
+  labelEn: string;
+  labelTh: string;
+}
+
+export const GEM_TIP_PRESETS: GemTipPreset[] = [
+  { id: "cash_only", icon: "💵", labelEn: "Cash Only", labelTh: "รับเฉพาะเงินสด" },
+  { id: "low_crowd", icon: "🤫", labelEn: "Low Crowd", labelTh: "คนน้อย สงบ" },
+  { id: "pet_friendly", icon: "🐾", labelEn: "Pet Friendly", labelTh: "พาสัตว์เลี้ยงเข้าได้" },
+  { id: "local_favorite", icon: "🍜", labelEn: "Local Favorite", labelTh: "ร้านลับคนท้องถิ่น" },
+  { id: "sunrise_sunset", icon: "🌅", labelEn: "Best at Golden Hour", labelTh: "สวยช่วงเช้า/เย็น" },
+  { id: "no_wifi", icon: "📶", labelEn: "No Wi-Fi / Offline", labelTh: "ไม่มี Wi-Fi" },
+  { id: "reservation", icon: "🎟️", labelEn: "Booking Needed", labelTh: "ต้องจองล่วงหน้า" },
+  { id: "scooter_access", icon: "🛵", labelEn: "Scooter / Walk Only", labelTh: "เข้าได้เฉพาะมอเตอร์ไซค์/เดิน" },
+];
+
+export function formatGemTip(tip: string, locale: string = "en"): { icon: string; label: string } {
+  const preset = GEM_TIP_PRESETS.find((p) => p.id === tip);
+  if (preset) {
+    return {
+      icon: preset.icon,
+      label: locale === "th" ? preset.labelTh : preset.labelEn,
+    };
+  }
+  return { icon: "✦", label: tip };
+}
+
+export function formatCoordinates(lat: number, lng: number): string {
+  const ns = lat >= 0 ? "N" : "S";
+  const ew = lng >= 0 ? "E" : "W";
+  return `${Math.abs(lat).toFixed(2)}°${ns} ${Math.abs(lng).toFixed(2)}°${ew}`;
 }
 
 export interface CityCount {

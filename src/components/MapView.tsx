@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
-import type { MapPin } from "@/lib/pin";
+import { formatGemTip, type MapPin } from "@/lib/pin";
 import { formatScheduleRange, type JoinMePost } from "@/lib/joinMe";
 
 // Centered on Thailand by default.
@@ -13,7 +13,7 @@ const THAILAND_CENTER = { lng: 100.5018, lat: 13.7563 };
 interface MapViewProps {
   pins: MapPin[];
   joinMePosts?: JoinMePost[];
-  draftMarker?: { lat: number; lng: number; label?: string } | null;
+  draftMarker?: { lat: number; lng: number; label?: string; variant?: "pin" | "gem" | "join-me" } | null;
   locale?: string;
   initialCenter?: [number, number];
   initialZoom?: number;
@@ -42,6 +42,8 @@ function basestyle(dark: boolean): string {
   return `https://basemaps.cartocdn.com/gl/${style}/style.json${key}`;
 }
 
+const PIN_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 3l5 5-2 2-1.5-.5L14 13l1.5 5.5-1.5 1.5-4.5-4.5-5 5-1.5-1.5 5-5L3.5 9.5 5 8l5.5 1.5L14 6l-.5-1.5L15.5 3z"/></svg>`;
+const GEM_SVG = `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/></svg>`;
 const JOIN_ME_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
 
 export default function MapView({
@@ -61,6 +63,7 @@ export default function MapView({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Record<string, maplibregl.Marker>>({});
+  const pinDataRef = useRef<Record<string, MapPin>>({});
   const joinMeMarkersRef = useRef<Record<string, maplibregl.Marker>>({});
   const joinMeDataRef = useRef<Record<string, JoinMePost>>({});
   const draftMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -179,31 +182,57 @@ export default function MapView({
     if (!map || !ready) return;
 
     const popupHtmlInner = (pin: MapPin) => {
-      const popupBg = isDark ? "#1e1711" : "#fcf8f0";
-      const popupText = isDark ? "#f6ede0" : "#1e1610";
-      const popupMuted = isDark ? "#b09b82" : "#6b5844";
-      const popupSub = isDark ? "#2a2017" : "#efe4ce";
+      const popupBg = isDark ? "#1e1914" : "#fbf8f0";
+      const popupText = isDark ? "#f4eee1" : "#241e19";
+      const popupMuted = isDark ? "#aba092" : "#6e6357";
+      const popupSub = isDark ? "#2a231c" : "#ebe4d3";
+      const gemColor = isDark ? "#e6b148" : "#b98222";
+      const gemBadge = pin.is_hidden_gem
+        ? `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;padding:2px 6px;border-radius:4px;background:${isDark ? "rgba(230,177,72,0.16)" : "rgba(185,130,34,0.13)"};font-family:monospace;font-size:10px;font-weight:700;letter-spacing:0.1em;color:${gemColor};"><span>✦ HIDDEN GEM</span><span>MEMBERS</span></div>`
+        : "";
+      const tipChips =
+        pin.is_hidden_gem && pin.gem_tips?.length
+          ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${pin.gem_tips
+              .slice(0, 3)
+              .map((tip) => {
+                const f = formatGemTip(tip, locale);
+                return `<span style="font-size:10px;font-weight:600;padding:1px 6px;border-radius:999px;background:${popupSub};color:${popupText};white-space:nowrap;">${escapeHtml(f.icon)} ${escapeHtml(f.label)}</span>`;
+              })
+              .join("")}</div>`
+          : "";
       return `
-        <div style="width:208px;overflow:hidden;border-radius:4px;background:${popupBg};padding:6px 6px 10px 6px;">
-          <div style="height:118px;width:100%;background:${popupSub};overflow:hidden;">
+        <div style="width:220px;overflow:hidden;border-radius:6px;background:${popupBg};padding:6px 6px 10px 6px;">
+          ${gemBadge}
+          <div style="height:118px;width:100%;background:${popupSub};overflow:hidden;border-radius:3px;">
             <img src="${escapeHtml(pin.photo_url)}" alt="pin" style="height:118px;width:100%;object-fit:cover;" onerror="this.style.opacity='0.2'" />
           </div>
           <div style="padding:6px 4px 0 4px;">
             <p style="margin:0;font-size:13px;font-weight:700;color:${popupText};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(pin.title || pin.owner_display_name || "Pinner")}</p>
             <p style="margin:2px 0 0 0;font-family:monospace;font-size:11px;color:${popupMuted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">📍 ${escapeHtml([pin.city, pin.country].filter(Boolean).join(", ") || "Pinned location")}</p>
+            ${tipChips}
           </div>
         </div>
       `;
     };
 
+    const stylePinEl = (el: HTMLElement, pin: MapPin) => {
+      if (pin.is_hidden_gem) {
+        el.className =
+          "flex h-9 w-9 items-center justify-center rounded-lg border-2 border-white bg-sun text-white shadow-lg ring-2 ring-sun/45 transition hover:opacity-85 focus:outline-none";
+        el.innerHTML = GEM_SVG;
+        el.title = `Hidden Gem: ${pin.title || pin.city || "Secret spot"}`;
+      } else {
+        el.className =
+          "flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-magenta text-white shadow-lg transition hover:opacity-85 focus:outline-none";
+        el.innerHTML = PIN_SVG;
+        el.title = pin.title || "Pin";
+      }
+    };
+
     const setUpMarker = (pin: MapPin) => {
       const el = document.createElement("button");
-      // No transform on hover — keeps the hit box stable so the popup
-      // doesn't flicker on enter/leave at marker edges.
-      el.className =
-        "flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-sun text-base shadow-lg transition hover:opacity-80 focus:outline-none";
-      el.innerHTML = "📌";
-      el.title = "Pin";
+      el.type = "button";
+      stylePinEl(el, pin);
 
       const popup = new maplibregl.Popup({
         closeButton: false,
@@ -259,7 +288,7 @@ export default function MapView({
         clearCloseTimer();
         popup.remove();
         if (activePopupRef.current === popup) activePopupRef.current = null;
-        handlersRef.current.onPinClick?.(pin);
+        handlersRef.current.onPinClick?.(pinDataRef.current[pin.id] ?? pin);
       });
 
       return marker;
@@ -270,22 +299,23 @@ export default function MapView({
       if (!pins.find((p) => p.id === id)) {
         marker.remove();
         delete markersRef.current[id];
+        delete pinDataRef.current[id];
         popupBoundRef.current.delete(id);
       }
     });
 
     pins.forEach((pin) => {
+      pinDataRef.current[pin.id] = pin;
       if (!markersRef.current[pin.id]) {
         markersRef.current[pin.id] = setUpMarker(pin);
       } else {
         const existing = markersRef.current[pin.id];
         existing.setLngLat([pin.lng, pin.lat]);
-        // Refresh popup HTML for theme/content changes without rebuilding
-        // the popup (keeps the <img> element alive — no re-fetch flicker).
+        stylePinEl(existing.getElement(), pin);
         existing.getPopup()?.setHTML(popupHtmlInner(pin));
       }
     });
-  }, [pins, ready, isDark]);
+  }, [pins, ready, isDark, locale]);
 
   // Sync "Join Me" markers with a distinct emerald badge icon + dispatch popup.
   useEffect(() => {
@@ -432,7 +462,7 @@ export default function MapView({
     });
   }, [joinMePosts, ready, isDark, locale]);
 
-  // Sync optional draft marker (used when selecting a city in the Join Me composer).
+  // Sync optional draft marker (used when selecting a spot in Add Pin or Join Me composer).
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
@@ -443,15 +473,31 @@ export default function MapView({
       return;
     }
 
+    const styleDraftEl = (el: HTMLElement) => {
+      const variant = draftMarker.variant ?? "join-me";
+      if (variant === "pin") {
+        el.className =
+          "flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-magenta text-white shadow-lg ring-4 ring-magenta/30";
+        el.innerHTML = PIN_SVG;
+      } else if (variant === "gem") {
+        el.className =
+          "flex h-10 w-10 items-center justify-center rounded-lg border-2 border-white bg-sun text-white shadow-lg ring-4 ring-sun/35";
+        el.innerHTML = GEM_SVG;
+      } else {
+        el.className =
+          "flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-verde text-white shadow-lg ring-4 ring-verde/30";
+        el.innerHTML = JOIN_ME_SVG;
+      }
+    };
+
     if (!draftMarkerRef.current) {
       const el = document.createElement("div");
-      el.className =
-        "flex h-10 w-10 items-center justify-center rounded-xl border-2 border-white bg-verde text-white shadow-lg ring-4 ring-verde/30";
-      el.innerHTML = JOIN_ME_SVG;
+      styleDraftEl(el);
       draftMarkerRef.current = new maplibregl.Marker({ element: el })
         .setLngLat([draftMarker.lng, draftMarker.lat])
         .addTo(map);
     } else {
+      styleDraftEl(draftMarkerRef.current.getElement());
       draftMarkerRef.current.setLngLat([draftMarker.lng, draftMarker.lat]);
     }
   }, [draftMarker, ready]);

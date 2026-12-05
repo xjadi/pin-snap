@@ -122,7 +122,7 @@ export default function JoinMeThread({
           {t("JoinMe.backToBoard")}
         </Link>
         <Link
-          href="/?layer=join-me#community-map"
+          href="/?tab=map&layer=join-me#community-map"
           className="font-typewriter text-xs font-bold uppercase tracking-wider text-verde hover:underline"
         >
           🗺️ {t("JoinMe.viewOnMap")}

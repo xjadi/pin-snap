@@ -1,10 +1,22 @@
 import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
+import { fetchPins } from "@/lib/pinQueries";
 import AddPinMap from "@/app/add/AddPinMap";
 
-export default async function AddPinPage() {
+export const dynamic = "force-dynamic";
+
+export default async function AddPinPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ gem?: string }>;
+}) {
+  const sp = searchParams ? await searchParams : undefined;
+  const initialHiddenGem = sp?.gem === "1";
+
   const t = await getTranslations("Add");
+  const tFallback = await getTranslations("Fallback");
+  const locale = await getLocale();
   const supabase = await createClient();
   const {
     data: { user },
@@ -18,51 +30,50 @@ export default async function AddPinPage() {
     .eq("id", user.id)
     .single();
 
-  const tFallback = await getTranslations("Fallback");
-  const pins = await supabase
-    .from("pins")
-    .select(
-      "id, photo_url, lat, lng, city, country, notes, created_at, user_id, title, visited_at, tags, profiles!inner ( display_name, avatar_url )",
-    )
-    .order("created_at", { ascending: false });
-
-  type RawPin = NonNullable<typeof pins.data>[number];
-  const existingPins = (pins.data ?? []).map((p) => {
-    const r = p as RawPin;
-    const prof = r.profiles as unknown as { display_name: string; avatar_url: string };
-    return {
-      id: r.id,
-      photo_url: r.photo_url,
-      lat: r.lat,
-      lng: r.lng,
-      city: r.city,
-      country: r.country,
-      notes: r.notes,
-      created_at: r.created_at,
-      owner_id: r.user_id,
-      owner_display_name: prof?.display_name ?? profile?.display_name ?? tFallback("pinner"),
-      owner_avatar_url: prof?.avatar_url ?? profile?.avatar_url ?? "",
-      title: r.title,
-      visited_at: r.visited_at,
-      tags: r.tags,
-    };
+  const { pins: existingPins } = await fetchPins(supabase, {
+    isSignedIn: true,
+    fallbackName: profile?.display_name ?? tFallback("pinner"),
+    fallbackAvatar: profile?.avatar_url ?? "",
   });
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3 border-b border-dashed border-border pb-4">
-        <div>
-          <span className="luggage-tag mb-2">NEW FIELD ENTRY</span>
-          <h1 className="font-display mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
-            {t("title")}
-          </h1>
-          <p className="mt-1 text-sm text-ink-muted">{t("subtitle")}</p>
+    <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+      <div className="archival-sheet relative overflow-visible">
+        {/* Top-left angled paper note strip matching new-pin.png */}
+        <div className="font-typewriter absolute -top-3.5 left-5 z-20 -rotate-1 rounded-xs border border-border bg-surface-2 px-3 py-1 text-[11px] font-bold text-ink-muted shadow-xs">
+          · Pin somewhere you&apos;ve actually been.
         </div>
-        <span className="rubber-stamp -rotate-2 text-[10px] text-magenta">
-          LOG · SNAP · PIN
-        </span>
+
+        <div className="overflow-hidden rounded-xl">
+          <div className="airmail-stripe" />
+
+          <div className="p-5 sm:p-8">
+            {/* Header matching new-pin.png */}
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h1 className="font-display text-2xl font-bold uppercase tracking-tight text-ink sm:text-3xl">
+                  NEW FIELD ENTRY
+                </h1>
+              </div>
+
+              <div className="flex flex-col items-end gap-2">
+                <span className="rubber-stamp rotate-1 text-[10px] text-magenta">
+                  LOCATION LOG · PINSNAP
+                </span>
+                <p className="max-w-sm text-right text-xs text-ink-muted sm:text-sm">
+                  {t("subtitle")}
+                </p>
+              </div>
+            </div>
+
+            <AddPinMap
+              existingPins={existingPins}
+              initialHiddenGem={initialHiddenGem}
+              locale={locale}
+            />
+          </div>
+        </div>
       </div>
-      <AddPinMap existingPins={existingPins} />
     </main>
   );
 }

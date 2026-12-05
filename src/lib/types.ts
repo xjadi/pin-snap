@@ -45,6 +45,8 @@ export interface Database {
           title: string | null;
           visited_at: string | null;
           tags: string | null;
+          is_hidden_gem: boolean;
+          gem_tips: string[];
         };
         Insert: {
           id?: string;
@@ -58,6 +60,8 @@ export interface Database {
           title?: string | null;
           visited_at?: string | null;
           tags?: string | null;
+          is_hidden_gem?: boolean;
+          gem_tips?: string[];
         };
         Update: {
           id?: string;
@@ -71,6 +75,8 @@ export interface Database {
           title?: string | null;
           visited_at?: string | null;
           tags?: string | null;
+          is_hidden_gem?: boolean;
+          gem_tips?: string[];
         };
         Relationships: [
           {

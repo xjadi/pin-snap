@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   importPhotoFromUrl,
   isManagedPhotoUrl,
   uploadPinPhoto,
   validatePhotoFile,
 } from "@/lib/uploadPinPhoto";
-import type { MapPin } from "@/lib/pin";
+import { formatCoordinates, formatGemTip, type MapPin } from "@/lib/pin";
+import { GemIcon, GemTipsSelector } from "@/components/GemTipsSelector";
 
 export interface PinEditPatch {
   photo_url: string;
@@ -21,6 +22,8 @@ export interface PinEditPatch {
   title: string | null;
   visited_at: string | null;
   tags: string | null;
+  is_hidden_gem?: boolean;
+  gem_tips?: string[];
 }
 
 export default function PinDetailModal({
@@ -41,6 +44,7 @@ export default function PinDetailModal({
   onDelete?: (id: string) => Promise<void>;
 }) {
   const t = useTranslations();
+  const locale = useLocale();
   const [notes, setNotes] = useState(pin.notes);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -56,6 +60,8 @@ export default function PinDetailModal({
   const [tags, setTags] = useState(pin.tags ?? "");
   const [city, setCity] = useState(pin.city);
   const [country, setCountry] = useState(pin.country);
+  const [isHiddenGem, setIsHiddenGem] = useState(Boolean(pin.is_hidden_gem));
+  const [gemTips, setGemTips] = useState<string[]>(pin.gem_tips ?? []);
   const dialogRef = useRef<HTMLDivElement | null>(null);
 
   const fullEdit = Boolean(canEdit && onSave);
@@ -117,6 +123,8 @@ export default function PinDetailModal({
       title: title.trim() || null,
       visited_at: visitedAt || null,
       tags: tags.trim() || null,
+      is_hidden_gem: isHiddenGem,
+      gem_tips: isHiddenGem ? gemTips : [],
     });
     setSaving(false);
     setEditing(false);
@@ -162,6 +170,8 @@ export default function PinDetailModal({
     setCity(pin.city);
     setCountry(pin.country);
     setNotes(pin.notes);
+    setIsHiddenGem(Boolean(pin.is_hidden_gem));
+    setGemTips(pin.gem_tips ?? []);
     setEditing(true);
   }
 
@@ -439,8 +449,46 @@ export default function PinDetailModal({
                   </div>
                 )}
               </div>
+
+              <GemTipsSelector
+                isHiddenGem={isHiddenGem}
+                onToggleHiddenGem={setIsHiddenGem}
+                gemTips={gemTips}
+                onChangeGemTips={setGemTips}
+                locale={locale}
+              />
             </div>
           ) : null}
+
+          {!editing && pin.is_hidden_gem && (
+            <div className="rounded-lg border border-sun/55 bg-sun/10 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-typewriter inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-sun">
+                  <GemIcon className="h-3.5 w-3.5" />
+                  {t("HiddenGem.badge")}
+                </span>
+                <span className="font-typewriter text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                  {formatCoordinates(pin.lat, pin.lng)}
+                </span>
+              </div>
+              {pin.gem_tips?.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {pin.gem_tips.map((tip) => {
+                    const f = formatGemTip(tip, locale);
+                    return (
+                      <span
+                        key={tip}
+                        className="inline-flex items-center gap-1 rounded-full border border-sun/45 bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink"
+                      >
+                        <span aria-hidden>{f.icon}</span>
+                        <span>{f.label}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {!editing && pin.title && (
             <h2 className="font-display text-lg font-bold text-ink">
