@@ -12,6 +12,7 @@ import { JoinMeCard } from "@/components/JoinMeCard";
 import { JoinMeIcon } from "@/components/JoinMeIcon";
 import { GemIcon } from "@/components/GemTipsSelector";
 import { JournalFeedCard } from "@/components/JournalFeedCard";
+import { AddIcon } from "@/components/FieldIcons";
 import SummaryPanel from "@/components/SummaryPanel";
 import { JoinMeComposer } from "@/app/join-me/JoinMeComposer";
 import { useAuth } from "@/components/AuthProvider";
@@ -106,6 +107,12 @@ export default function HomeMap({
 
   const fitNonceRef = useRef(0);
   const contentAnchorRef = useRef<HTMLDivElement | null>(null);
+  const tabButtonRefs = useRef<Record<HomeTab, HTMLButtonElement | null>>({
+    explore: null,
+    "join-me": null,
+    "hidden-gems": null,
+    map: null,
+  });
   const [fitBoundsState, setFitBoundsState] = useState<{
     bounds: [[number, number], [number, number]];
     nonce: number;
@@ -400,70 +407,92 @@ export default function HomeMap({
     { id: "map", label: t("HomeTabs.tabMap") },
   ];
 
+  function selectTab(nextTab: HomeTab, focusTab = false) {
+    setActiveTab(nextTab);
+    const el = tabButtonRefs.current[nextTab];
+    if (el) {
+      if (focusTab) el.focus();
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
+
+  function handleTabKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    const idx = tabs.findIndex((item) => item.id === activeTab);
+    if (idx === -1) return;
+    let nextIdx: number | null = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+    else if (e.key === "ArrowLeft")
+      nextIdx = (idx - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = tabs.length - 1;
+
+    if (nextIdx !== null) {
+      e.preventDefault();
+      selectTab(tabs[nextIdx].id, true);
+    }
+  }
+
   return (
     <>
-      {/* Main Archival Sheet */}
-      <div className="archival-sheet overflow-hidden">
-        <div className="airmail-stripe" />
+      {/* Outer Airmail Sheet Container */}
+      <div className="overflow-hidden rounded-[8px] border border-outline bg-surface-card shadow-md">
+        {/* Top Airmail Striped Border */}
+        <div className="airmail-stripes h-2.5 w-full" aria-hidden="true" />
 
-        <div className="p-4 sm:p-6">
-          {/* Double-bordered Hero Banner */}
-          <section className="archival-double-frame rounded-xs px-5 py-7 text-center sm:px-8 sm:py-9">
-            <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-              {t("HomeTabs.heroTitle")}
-            </h1>
-            <p className="font-display mt-1 text-xl font-bold tracking-tight sm:text-2xl">
-              <span className="text-navy">{t("HomeTabs.heroLineLead")}</span>{" "}
-              <span className="text-magenta">
-                {t("HomeTabs.heroLineAccent")}
-              </span>
-            </p>
-            <p className="mx-auto mt-2.5 max-w-xl text-sm text-ink-muted">
-              {t("HomeTabs.heroSubtitle")}
-            </p>
+        {/* Hero Postcard Banner */}
+        <section className="p-gutter-md md:p-gutter-lg">
+          <div className="rounded-[2px] border-2 border-on-surface-variant bg-surface-container-low p-1">
+            <div className="flex flex-col items-center gap-gutter-md border border-on-surface-variant px-gutter-md py-gutter-lg text-center md:py-gutter-xl">
+              <div className="flex max-w-xl flex-col gap-gutter-xs">
+                <h1 className="font-headline text-display-lg-mobile text-balance text-on-surface md:text-headline-lg">
+                  {t("HomeTabs.heroTitle")}
+                  <br />
+                  <span className="text-secondary">
+                    {t("HomeTabs.heroLineLead")}
+                  </span>{" "}
+                  <span className="text-primary">
+                    {t("HomeTabs.heroLineAccent")}
+                  </span>
+                </h1>
+                <p className="font-body text-body-md text-pretty text-on-surface-variant">
+                  {t("HomeTabs.heroSubtitle")}
+                </p>
+              </div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              <Link
-                href={isSignedIn ? "/add" : "/login?next=%2Fadd"}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-magenta px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:opacity-92 sm:text-sm"
-              >
-                {t("HomeTabs.createJournal")}
-              </Link>
-              <button
-                type="button"
-                onClick={() => openMapTab("all")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-4 py-2 text-xs font-semibold text-ink transition hover:border-ink/40 hover:bg-surface-2 sm:text-sm"
-              >
-                {t("HomeTabs.exploreMap")}
-              </button>
-              <button
-                type="button"
-                onClick={() => openShareCostComposer("join-me")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-magenta/50 bg-magenta/10 px-4 py-2 text-xs font-semibold text-magenta transition hover:bg-magenta hover:text-white sm:text-sm"
-              >
-                <span aria-hidden>💳</span>
-                <span>{t("JoinMe.createShareCostCta")}</span>
-              </button>
-              <button
-                type="button"
-                onClick={openSocialMeetupModal}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-verde/50 bg-verde/10 px-4 py-2 text-xs font-semibold text-verde transition hover:bg-verde hover:text-white sm:text-sm"
-              >
-                <JoinMeIcon className="h-3.5 w-3.5" />
-                <span>{t("JoinMe.postMeetupCta")}</span>
-              </button>
+              {/* Hero CTA Buttons */}
+              <div className="flex flex-wrap items-center justify-center gap-gutter-md">
+                <Link
+                  href={isSignedIn ? "/add" : "/login?next=%2Fadd"}
+                  className="inline-flex items-center justify-center gap-gutter-xs rounded-[10px] bg-primary px-gutter-lg py-gutter-sm text-on-primary shadow-[0_3px_0_#680200] transition-transform duration-[120ms] ease-out hover:opacity-95 active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                >
+                  <AddIcon className="h-[15px] w-[15px]" />
+                  <span className="font-title text-title-sm">
+                    {t("HomeTabs.createJournal")}
+                  </span>
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={() => openMapTab("all")}
+                  className="inline-flex items-center justify-center gap-gutter-xs rounded-[10px] border border-outline bg-surface-container-low px-gutter-lg py-gutter-sm text-on-surface transition-colors duration-[120ms] ease-out hover:bg-surface-container active:translate-y-[1px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary focus-visible:ring-offset-2"
+                >
+                  <span className="font-title text-title-sm">
+                    {t("HomeTabs.exploreMap")}
+                  </span>
+                </button>
+              </div>
             </div>
-          </section>
+          </div>
 
           {/* Pin / Join Confirmation Banner */}
           {toast && (
             <div
               role="status"
               aria-live="polite"
-              className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-verde/45 bg-verde/12 px-4 py-2.5 text-verde"
+              className="mt-gutter-md flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-verde/45 bg-verde/12 px-4 py-2.5 text-verde"
             >
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold sm:text-sm">
-                <span aria-hidden>✓</span>
+                <span aria-hidden="true">✓</span>
                 <span>{toast.message}</span>
                 {toast.postId && (
                   <Link
@@ -487,9 +516,8 @@ export default function HomeMap({
 
           {/* Active Search Query Notice */}
           {initialQuery && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-border bg-surface-2/65 px-3.5 py-2 text-xs">
-              <span className="font-typewriter text-ink">
-                🔎{" "}
+            <div className="mt-gutter-md flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-dashed border-outline bg-surface-container-low px-3.5 py-2 text-xs">
+              <span className="font-label text-label-md text-on-surface">
                 {t("HomeTabs.emptySearch", { query: initialQuery }).replace(
                   "No entries match",
                   "Filtering by",
@@ -497,125 +525,134 @@ export default function HomeMap({
               </span>
               <Link
                 href="/"
-                className="font-typewriter font-bold text-magenta hover:underline"
+                className="font-label text-label-md font-bold text-primary hover:underline"
               >
                 {t("HomeTabs.clearSearch")} ✕
               </Link>
             </div>
           )}
+        </section>
 
-          {/* Folder Tabs Bar attached to content panel */}
+        {/* Manila Folder Tabs Row */}
+        <div
+          ref={contentAnchorRef}
+          id="community-map"
+          className="scroll-mt-20"
+        >
           <div
-            ref={contentAnchorRef}
-            id="community-map"
-            className="mt-6 scroll-mt-20"
+            role="tablist"
+            aria-label="Feed categories"
+            onKeyDown={handleTabKeyDown}
+            className="flex items-end gap-gutter-xs overflow-x-auto border-b border-outline px-gutter-md pt-gutter-xs md:px-gutter-lg"
           >
-            <div
-              role="tablist"
-              aria-label="Journal views"
-              className="flex flex-wrap items-end gap-1.5 border-b border-border"
-            >
-              {tabs.map((tab) => {
-                const selected = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`-mb-px inline-flex items-center gap-1.5 rounded-t-lg border px-3.5 py-2 text-xs font-semibold transition sm:px-5 sm:text-sm ${
-                      selected
-                        ? "border-border border-b-surface bg-surface text-ink"
-                        : "border-transparent bg-surface-2/90 text-ink-muted hover:bg-surface-2 hover:text-ink"
-                    }`}
-                  >
-                    {tab.id === "join-me" && (
-                      <JoinMeIcon className="h-3.5 w-3.5 text-verde" />
-                    )}
-                    {tab.id === "hidden-gems" && (
-                      <GemIcon className="h-3.5 w-3.5 text-sun" />
-                    )}
-                    <span>{tab.label}</span>
-                    {typeof tab.count === "number" && tab.count > 0 && (
-                      <span className="font-typewriter rounded-full bg-paper px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            {tabs.map((tab) => {
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(el) => {
+                    tabButtonRefs.current[tab.id] = el;
+                  }}
+                  id={`home-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => selectTab(tab.id)}
+                  className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-t-[8px] border border-b-0 border-outline px-gutter-md py-gutter-sm font-title text-title-sm text-on-surface transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary md:px-gutter-lg ${
+                    selected
+                      ? "-mb-px bg-surface-card pb-[9px] after:absolute after:inset-x-0 after:top-0 after:h-[2px] after:rounded-t-[8px] after:bg-primary"
+                      : "bg-surface-container hover:bg-surface-container-high"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {typeof tab.count === "number" && tab.count > 0 && (
+                    <span className="rounded-full bg-surface-container-low px-1.5 py-0.5 font-label text-label-sm tabular-nums text-on-surface-variant">
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
 
-            {/* Tab Panel Container */}
-            <div className="pt-5">
-              {/* TAB 1: EXPLORE FEED */}
-              {activeTab === "explore" && (
-                <div className="space-y-8">
-                  {searchedPins.length === 0 ? (
-                    <div className="deckle-note rounded-xl p-10 text-center">
-                      <p className="font-typewriter text-sm text-ink-muted">
-                        {initialQuery
-                          ? t("HomeTabs.emptySearch", { query: initialQuery })
-                          : t("HomeTabs.emptyFeed")}
-                      </p>
-                      <Link
-                        href="/add"
-                        className="mt-4 inline-flex rounded-lg bg-magenta px-4 py-2 text-xs font-bold text-white"
+          {/* Tab Panel Container */}
+          <div
+            role="tabpanel"
+            aria-labelledby={`home-tab-${activeTab}`}
+            className="bg-surface-card p-gutter-md md:p-gutter-lg"
+          >
+            {/* TAB 1: EXPLORE FEED */}
+            {activeTab === "explore" && (
+              <div className="flex flex-col gap-gutter-xl">
+                {searchedPins.length === 0 ? (
+                  <div className="deckle-note rounded-[8px] p-10 text-center">
+                    <p className="font-body text-body-md text-on-surface-variant">
+                      {initialQuery
+                        ? t("HomeTabs.emptySearch", { query: initialQuery })
+                        : t("HomeTabs.emptyFeed")}
+                    </p>
+                    <Link
+                      href="/add"
+                      className="mt-4 inline-flex items-center gap-gutter-xs rounded-[10px] bg-primary px-gutter-lg py-gutter-sm font-title text-title-sm text-on-primary shadow-[0_3px_0_#680200] transition-opacity hover:opacity-95"
+                    >
+                      <AddIcon className="h-[15px] w-[15px]" />
+                      <span>{t("HomeTabs.createJournal")}</span>
+                    </Link>
+                  </div>
+                ) : (
+                  <section
+                    aria-label="Friend and community feed"
+                    className="grid grid-cols-1 items-stretch gap-gutter-lg md:grid-cols-2"
+                  >
+                    {searchedPins.map((p, i) => (
+                      <JournalFeedCard
+                        key={p.id}
+                        pin={p}
+                        index={i}
+                        locale={locale}
+                        onClick={() => setActive(p)}
+                      />
+                    ))}
+                  </section>
+                )}
+
+                {/* Quick Share Cost & Join Me Preview Strip at bottom of Explore Feed */}
+                {searchedJoinMe.length > 0 && (
+                  <section className="border-t border-dashed border-outline pt-gutter-lg">
+                    <div className="mb-gutter-md flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <JoinMeIcon className="h-4 w-4 text-verde" />
+                        <h2 className="font-headline text-title-lg text-on-surface">
+                          {t("JoinMe.boardTitle")}
+                        </h2>
+                        <span className="rounded bg-primary/10 px-2 py-0.5 font-label text-label-sm uppercase text-primary">
+                          {t("HomeTabs.shareCostBracket")}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => selectTab("join-me")}
+                        className="font-title text-title-sm text-verde hover:underline"
                       >
-                        {t("HomeTabs.createJournal")}
-                      </Link>
+                        {t("JoinMe.openBoard")}
+                      </button>
                     </div>
-                  ) : (
-                    <div className="grid gap-5 md:grid-cols-2">
-                      {searchedPins.map((p, i) => (
-                        <JournalFeedCard
-                          key={p.id}
-                          pin={p}
-                          index={i}
+                    <div className="grid gap-gutter-md sm:grid-cols-2 lg:grid-cols-3">
+                      {searchedJoinMe.slice(0, 3).map((post) => (
+                        <JoinMeCard
+                          key={post.id}
+                          post={post}
                           locale={locale}
-                          onClick={() => setActive(p)}
+                          currentUserId={user?.id}
+                          onJoinClick={openJoinTripModal}
                         />
                       ))}
                     </div>
-                  )}
-
-                  {/* Quick Share Cost & Join Me Preview Strip at bottom of Explore Feed */}
-                  {searchedJoinMe.length > 0 && (
-                    <section className="border-t border-dashed border-border pt-6">
-                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <JoinMeIcon className="h-4 w-4 text-verde" />
-                          <h2 className="font-display text-base font-bold text-ink">
-                            {t("JoinMe.boardTitle")}
-                          </h2>
-                          <span className="font-typewriter rounded bg-magenta/10 px-2 py-0.5 text-[10px] font-bold uppercase text-magenta">
-                            {t("HomeTabs.shareCostBracket")}
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab("join-me")}
-                          className="font-typewriter text-xs font-bold text-verde hover:underline"
-                        >
-                          {t("JoinMe.openBoard")}
-                        </button>
-                      </div>
-                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {searchedJoinMe.slice(0, 3).map((post) => (
-                          <JoinMeCard
-                            key={post.id}
-                            post={post}
-                            locale={locale}
-                            currentUserId={user?.id}
-                            onJoinClick={openJoinTripModal}
-                          />
-                        ))}
-                      </div>
-                    </section>
-                  )}
-                </div>
-              )}
+                  </section>
+                )}
+              </div>
+            )}
 
               {/* TAB 2: JOIN ME & SHARE COST MODULE */}
               {activeTab === "join-me" && (
@@ -1005,7 +1042,7 @@ export default function HomeMap({
                           </Link>
                         </div>
                       ) : (
-                        <div className="grid gap-5 md:grid-cols-2">
+                        <div className="grid grid-cols-1 items-stretch gap-gutter-lg md:grid-cols-2">
                           {filteredHiddenGems.map((p, i) => (
                             <JournalFeedCard
                               key={p.id}
@@ -1334,7 +1371,6 @@ export default function HomeMap({
                   )}
                 </div>
               )}
-            </div>
           </div>
         </div>
       </div>

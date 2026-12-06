@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
-import { Kanit, IBM_Plex_Sans_Thai, Geist_Mono, Courier_Prime } from "next/font/google";
+import {
+  Montserrat,
+  Noto_Sans_Thai,
+  Geist_Mono,
+  Courier_Prime,
+} from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/AuthProvider";
 import { Navbar } from "@/components/Navbar";
@@ -8,17 +13,17 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { TranslationsProvider } from "@/components/TranslationsProvider";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 
-const kanit = Kanit({
-  variable: "--font-kanit",
-  subsets: ["latin", "thai"],
-  weight: ["400", "500", "600", "700"],
+const montserrat = Montserrat({
+  variable: "--font-montserrat",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
 });
 
-const plexThai = IBM_Plex_Sans_Thai({
-  variable: "--font-plex-thai",
-  subsets: ["latin", "thai"],
-  weight: ["400", "500", "600"],
+const notoSansThai = Noto_Sans_Thai({
+  variable: "--font-noto-sans-thai",
+  subsets: ["thai", "latin"],
+  weight: ["400", "500", "600", "700", "800"],
   display: "swap",
 });
 
@@ -39,7 +44,7 @@ const courierPrime = Courier_Prime({
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("Brand");
   return {
-    title: `${t("name")} — ${t("tagline")}`,
+    title: `${t("name")} - Field Journal | Home`,
     description: t("tagline"),
   };
 }
@@ -56,15 +61,17 @@ export default async function RootLayout({
     <html
       lang={locale}
       suppressHydrationWarning
-      className={`${kanit.variable} ${plexThai.variable} ${geistMono.variable} ${courierPrime.variable} h-full antialiased`}
+      className={`${montserrat.variable} ${notoSansThai.variable} ${geistMono.variable} ${courierPrime.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-paper text-ink">
+      <body className="min-h-full bg-surface-page text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
         <ThemeProvider>
           <TranslationsProvider locale={locale} messages={messages}>
             <AuthProvider>
-              <Navbar />
-              <div className="pb-24">{children}</div>
-              <BottomNav />
+              <div className="relative flex min-h-screen flex-col justify-between overflow-x-hidden bg-surface-page">
+                <Navbar />
+                <div className="flex-1 pb-24">{children}</div>
+                <BottomNav />
+              </div>
             </AuthProvider>
           </TranslationsProvider>
         </ThemeProvider>

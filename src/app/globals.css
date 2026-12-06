@@ -3,54 +3,124 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  /* New PinSnap Field Journal archival palette (from pinsnap-ui mockups) */
-  --paper: #f5f0e2;
-  --paper-grain: #ede5d2;
-  --ink: #241e19;
-  --surface: #fbf8f0;
-  --surface-2: #ebe4d3;
-  --kraft: #e2d8c0;
-  --kraft-line: #c7bba1;
-  --border: #d5cab2;
-  --ink-muted: #6e6357;
-  --magenta: #7d351e; /* Terracotta / burnt rust primary */
-  --navy: #263859;    /* Passport ink navy */
-  --verde: #365f4f;   /* Vintage forest sage / emerald (Join Me & verified) */
-  --sun: #b98222;     /* Antique gold (Hidden Gem) */
-  --danger: #b53427;
-  --popup-tip: #fbf8f0;
-  --tape-bg: rgba(214, 203, 175, 0.72);
-  --tape-border: rgba(182, 168, 136, 0.55);
+  /* PinSnap Field Journal Design System Tokens */
+  --primary: #9e2a1c;
+  --on-primary: #ffffff;
+  --secondary: #1e3a5f;
+  --on-secondary: #ffffff;
+  --surface-page: #f7f1e5;
+  --on-surface: #2b2118;
+  --surface-card: #faf6ee;
+  --on-surface-card: #2b2118;
+  --surface-container: #e8dec8;
+  --on-surface-container: #2b2118;
+  --surface-container-low: #efe7d6;
+  --on-surface-container-low: #2b2118;
+  --surface-container-high: #ddd0b5;
+  --on-surface-container-high: #2b2118;
+  --on-surface-variant: #6e5d4f;
+  --outline: #c8b9a0;
+  --outline-variant: #ddd3c0;
+  --accent-badge: #d8c39e;
+  --on-accent-badge: #2b2118;
+  --error: #ba1a1a;
+  --on-error: #ffffff;
+
+  /* Aliases for existing components across the app */
+  --paper: var(--surface-page);
+  --paper-grain: var(--surface-container-low);
+  --ink: var(--on-surface);
+  --surface: var(--surface-card);
+  --surface-2: var(--surface-container-low);
+  --kraft: var(--surface-container);
+  --kraft-line: var(--outline);
+  --border: var(--outline);
+  --ink-muted: var(--on-surface-variant);
+  --magenta: var(--primary);
+  --navy: var(--secondary);
+  --verde: #365f4f;
+  --sun: #b98222;
+  --danger: var(--error);
+  --popup-tip: var(--surface-card);
+  --tape-bg: rgba(221, 208, 181, 0.78);
+  --tape-border: rgba(110, 93, 79, 0.28);
   --rule-line: rgba(136, 121, 96, 0.22);
 }
 
 .dark {
-  --paper: #14110e;
-  --paper-grain: #1c1713;
-  --ink: #f4eee1;
-  --surface: #1e1914;
-  --surface-2: #2a231c;
-  --kraft: #332a20;
-  --kraft-line: #574838;
-  --border: #3d3328;
-  --ink-muted: #aba092;
-  --magenta: #d46947;
-  --navy: #6f94cc;
+  --primary: #d95b48;
+  --on-primary: #ffffff;
+  --secondary: #6f94cc;
+  --on-secondary: #ffffff;
+  --surface-page: #15110d;
+  --on-surface: #f4eee1;
+  --surface-card: #1f1a15;
+  --on-surface-card: #f4eee1;
+  --surface-container: #2c241c;
+  --on-surface-container: #f4eee1;
+  --surface-container-low: #251f18;
+  --on-surface-container-low: #f4eee1;
+  --surface-container-high: #382e24;
+  --on-surface-container-high: #f4eee1;
+  --on-surface-variant: #b3a494;
+  --outline: #473b2f;
+  --outline-variant: #382e24;
+  --accent-badge: #4a3c2d;
+  --on-accent-badge: #f4eee1;
+  --error: #f06a5c;
+  --on-error: #ffffff;
+
+  --paper: var(--surface-page);
+  --paper-grain: var(--surface-container-low);
+  --ink: var(--on-surface);
+  --surface: var(--surface-card);
+  --surface-2: var(--surface-container-low);
+  --kraft: var(--surface-container);
+  --kraft-line: var(--outline);
+  --border: var(--outline);
+  --ink-muted: var(--on-surface-variant);
+  --magenta: var(--primary);
+  --navy: var(--secondary);
   --verde: #4ea884;
   --sun: #e6b148;
-  --danger: #f06a5c;
-  --popup-tip: #1e1914;
+  --danger: var(--error);
+  --popup-tip: var(--surface-card);
   --tape-bg: rgba(190, 175, 140, 0.34);
   --tape-border: rgba(190, 175, 140, 0.25);
   --rule-line: rgba(210, 190, 155, 0.14);
 }
 
 @theme inline {
+  /* Semantic Field Journal Palette */
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-secondary: var(--secondary);
+  --color-on-secondary: var(--on-secondary);
+  --color-surface-page: var(--surface-page);
+  --color-on-surface: var(--on-surface);
+  --color-surface-card: var(--surface-card);
+  --color-on-surface-card: var(--on-surface-card);
+  --color-surface-container: var(--surface-container);
+  --color-on-surface-container: var(--on-surface-container);
+  --color-surface-container-low: var(--surface-container-low);
+  --color-on-surface-container-low: var(--on-surface-container-low);
+  --color-surface-container-high: var(--surface-container-high);
+  --color-on-surface-container-high: var(--on-surface-container-high);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+  --color-accent-badge: var(--accent-badge);
+  --color-on-accent-badge: var(--on-accent-badge);
+  --color-error: var(--error);
+  --color-on-error: var(--on-error);
+
+  /* Existing Token Aliases */
   --color-paper: var(--paper);
   --color-ink: var(--ink);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-kraft: var(--kraft);
+  --color-kraft-line: var(--kraft-line);
   --color-border: var(--border);
   --color-ink-muted: var(--ink-muted);
   --color-magenta: var(--magenta);
@@ -58,30 +128,122 @@
   --color-verde: var(--verde);
   --color-sun: var(--sun);
   --color-danger: var(--danger);
-  --font-sans: var(--font-plex-thai);
-  --font-display: var(--font-kanit);
-  --font-mono: var(--font-courier-prime), var(--font-geist-mono), var(--font-plex-thai);
+
+  /* Spacing Gutters */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 48px;
+  --spacing-page-margin: 24px;
+
+  /* Font Families — Montserrat with Thai fallback */
+  --font-sans: var(--font-montserrat), var(--font-noto-sans-thai), sans-serif;
+  --font-display: var(--font-montserrat), var(--font-noto-sans-thai), sans-serif;
+  --font-headline: var(--font-montserrat), var(--font-noto-sans-thai), sans-serif;
+  --font-title: var(--font-montserrat), var(--font-noto-sans-thai), sans-serif;
+  --font-body: var(--font-montserrat), var(--font-noto-sans-thai), sans-serif;
+  --font-label: var(--font-montserrat), var(--font-noto-sans-thai), sans-serif;
+  --font-handwriting: var(--font-montserrat), var(--font-noto-sans-thai), sans-serif;
+  --font-mono: var(--font-courier-prime), var(--font-geist-mono), var(--font-noto-sans-thai), monospace;
+
+  /* Typography Scale from Field Journal Spec */
+  --text-display-lg: 36px;
+  --text-display-lg--line-height: 42px;
+  --text-display-lg--letter-spacing: -0.75px;
+  --text-display-lg--font-weight: 800;
+
+  --text-display-lg-mobile: 28px;
+  --text-display-lg-mobile--line-height: 34px;
+  --text-display-lg-mobile--letter-spacing: -0.5px;
+  --text-display-lg-mobile--font-weight: 800;
+
+  --text-headline-lg: 28px;
+  --text-headline-lg--line-height: 34px;
+  --text-headline-lg--letter-spacing: -0.5px;
+  --text-headline-lg--font-weight: 700;
+
+  --text-headline-md: 22px;
+  --text-headline-md--line-height: 28px;
+  --text-headline-md--letter-spacing: -0.25px;
+  --text-headline-md--font-weight: 700;
+
+  --text-headline-sm: 18px;
+  --text-headline-sm--line-height: 24px;
+  --text-headline-sm--letter-spacing: -0.15px;
+  --text-headline-sm--font-weight: 700;
+
+  --text-title-lg: 16px;
+  --text-title-lg--line-height: 22px;
+  --text-title-lg--letter-spacing: 0px;
+  --text-title-lg--font-weight: 700;
+
+  --text-title-md: 15px;
+  --text-title-md--line-height: 20px;
+  --text-title-md--letter-spacing: 0px;
+  --text-title-md--font-weight: 600;
+
+  --text-title-sm: 13px;
+  --text-title-sm--line-height: 18px;
+  --text-title-sm--letter-spacing: 0px;
+  --text-title-sm--font-weight: 600;
+
+  --text-body-lg: 15px;
+  --text-body-lg--line-height: 22px;
+  --text-body-lg--letter-spacing: 0px;
+  --text-body-lg--font-weight: 400;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 12px;
+  --text-body-sm--line-height: 18px;
+  --text-body-sm--letter-spacing: 0.1px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 12px;
+  --text-label-lg--line-height: 16px;
+  --text-label-lg--letter-spacing: 1.2px;
+  --text-label-lg--font-weight: 700;
+
+  --text-label-md: 11px;
+  --text-label-md--line-height: 14px;
+  --text-label-md--letter-spacing: 0.8px;
+  --text-label-md--font-weight: 600;
+
+  --text-label-sm: 10px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 0.6px;
+  --text-label-sm--font-weight: 500;
+
+  --text-handwriting-md: 18px;
+  --text-handwriting-md--line-height: 24px;
+  --text-handwriting-md--letter-spacing: 0px;
+  --text-handwriting-md--font-weight: 600;
+
+  --text-handwriting-sm: 15px;
+  --text-handwriting-sm--line-height: 20px;
+  --text-handwriting-sm--letter-spacing: 0px;
+  --text-handwriting-sm--font-weight: 500;
 }
 
 body {
-  background-color: var(--paper);
-  background-image:
-    radial-gradient(rgba(110, 95, 70, 0.045) 1px, transparent 0),
-    radial-gradient(rgba(110, 95, 70, 0.03) 1px, transparent 0);
-  background-size: 28px 28px;
-  background-position: 0 0, 14px 14px;
-  color: var(--ink);
-  font-family: var(--font-sans), sans-serif;
+  background-color: var(--surface-page);
+  color: var(--on-surface);
+  font-family: var(--font-body);
 }
 
-/* Display headings use Kanit */
+/* Display headings use Montserrat (with Thai fallback) */
 .font-display {
-  font-family: var(--font-kanit), var(--font-plex-thai), sans-serif;
+  font-family: var(--font-display);
 }
 
 /* Typewriter font for journal dates, logs, coordinates, and stamps */
 .font-typewriter {
-  font-family: var(--font-courier-prime), var(--font-geist-mono), var(--font-plex-thai), monospace;
+  font-family: var(--font-courier-prime), var(--font-geist-mono), var(--font-noto-sans-thai), monospace;
   letter-spacing: 0.01em;
 }
 
@@ -108,23 +270,21 @@ body {
   display: none;
 }
 
-/* Archival sheet container (matches home.png / new-pin.png / inbox.png) */
+/* Archival sheet container */
 .archival-sheet {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow:
-    0 1px 2px rgba(28, 22, 16, 0.04),
-    0 10px 28px rgba(28, 22, 16, 0.06);
+  background-color: var(--surface-card);
+  border: 1px solid var(--outline);
+  border-radius: 8px;
+  box-shadow: 0 4px 6px -1px rgba(43, 33, 24, 0.08), 0 2px 4px -2px rgba(43, 33, 24, 0.06);
 }
 
 /* Double hairline frame inside Hero & Inbox Letter */
 .archival-double-frame {
   position: relative;
-  border: 1.5px solid var(--ink-muted);
-  outline: 1px solid var(--border);
+  border: 2px solid var(--on-surface-variant);
+  outline: 1px solid var(--on-surface-variant);
   outline-offset: -5px;
-  background-color: var(--surface-2);
+  background-color: var(--surface-container-low);
 }
 
 /* Subtle passport guilloche-inspired watermark */
@@ -134,8 +294,8 @@ body {
       circle at 82% 65%,
       transparent 0px,
       transparent 11px,
-      rgba(125, 53, 30, 0.045) 11px,
-      rgba(125, 53, 30, 0.045) 12px
+      rgba(158, 42, 28, 0.045) 11px,
+      rgba(158, 42, 28, 0.045) 12px
     ),
     repeating-linear-gradient(
       to bottom,
@@ -149,56 +309,62 @@ body {
 /* Polaroid frame — subtle warm ivory frame with gentle hover straighten */
 .polaroid {
   position: relative;
-  background: var(--surface);
-  border: 6px solid var(--surface);
+  background: var(--surface-card);
+  border: 6px solid var(--surface-card);
   border-bottom-width: 14px;
-  border-radius: 4px;
+  border-radius: 2px;
   box-shadow:
-    0 0 0 1px var(--border),
-    0 6px 18px rgba(24, 16, 8, 0.1);
-  transition: transform 0.25s ease, box-shadow 0.25s ease;
+    0 0 0 1px var(--outline),
+    0 6px 18px rgba(43, 33, 24, 0.1);
+  transition: transform 0.24s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.24s cubic-bezier(0.2, 0, 0, 1);
 }
 
 button.polaroid:hover,
 a.polaroid:hover {
   transform: rotate(0deg) translateY(-3px) !important;
   box-shadow:
-    0 0 0 1px var(--border),
-    0 14px 26px rgba(24, 16, 8, 0.16);
+    0 0 0 1px var(--outline),
+    0 14px 26px rgba(43, 33, 24, 0.16);
 }
 
 /* Translucent archival masking tape strips */
+.masking-tape {
+  background-color: var(--tape-bg);
+  border-left: 1px dashed var(--tape-border);
+  border-right: 1px dashed var(--tape-border);
+  pointer-events: none;
+}
+
 .scotch-tape {
   background: var(--tape-bg);
   border-left: 1px dashed var(--tape-border);
   border-right: 1px dashed var(--tape-border);
-  border-top: 1px solid var(--tape-border);
-  border-bottom: 1px solid var(--tape-border);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   backdrop-filter: blur(1px);
   pointer-events: none;
 }
 
 /* Classic Terracotta & Navy Airmail / Par Avion border stripe */
-.airmail-stripe {
-  height: 7px;
+.airmail-stripe,
+.airmail-stripes {
+  height: 10px;
   width: 100%;
-  background: repeating-linear-gradient(
+  background-image: repeating-linear-gradient(
     -45deg,
-    var(--magenta) 0px,
-    var(--magenta) 11px,
-    var(--surface) 11px,
-    var(--surface) 19px,
-    var(--navy) 19px,
-    var(--navy) 30px,
-    var(--surface) 30px,
-    var(--surface) 38px
+    var(--primary) 0px,
+    var(--primary) 11px,
+    var(--surface-card) 11px,
+    var(--surface-card) 19px,
+    var(--secondary) 19px,
+    var(--secondary) 30px,
+    var(--surface-card) 30px,
+    var(--surface-card) 38px
   );
 }
 
 /* Ruled notebook lines for field memos & journal entries */
 .journal-lined {
-  background-color: var(--surface-2);
+  background-color: var(--surface-container-low);
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0px,
@@ -211,15 +377,15 @@ a.polaroid:hover {
 
 /* Kraft Library Checkout / Running Log Card */
 .library-card {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: 0 4px 16px rgba(24, 16, 8, 0.06);
+  background-color: var(--surface-card);
+  border: 1px solid var(--outline);
+  box-shadow: 0 4px 16px rgba(43, 33, 24, 0.06);
 }
 
 /* Deckled/aged typewriter note sheet */
 .deckle-note {
-  background-color: var(--surface-2);
-  border: 1px dashed var(--kraft-line);
+  background-color: var(--surface-container-low);
+  border: 1px dashed var(--outline);
 }
 
 /* Manila Luggage Tag Pill with reinforced eyelet hole */
@@ -229,13 +395,13 @@ a.polaroid:hover {
   align-items: center;
   gap: 0.4rem;
   border-radius: 6px;
-  border: 1px solid var(--kraft-line);
-  background-color: var(--surface-2);
+  border: 1px solid var(--outline);
+  background-color: var(--surface-container-low);
   padding: 0.2rem 0.65rem 0.2rem 1.25rem;
-  font-family: var(--font-courier-prime), var(--font-geist-mono), var(--font-plex-thai), monospace;
+  font-family: var(--font-courier-prime), var(--font-geist-mono), var(--font-noto-sans-thai), monospace;
   font-size: 0.72rem;
   font-weight: 700;
-  color: var(--ink);
+  color: var(--on-surface);
 }
 
 .luggage-tag::before {
@@ -247,8 +413,8 @@ a.polaroid:hover {
   width: 0.36rem;
   height: 0.36rem;
   border-radius: 9999px;
-  background-color: var(--surface);
-  border: 1.5px solid var(--kraft-line);
+  background-color: var(--surface-card);
+  border: 1.5px solid var(--outline);
 }
 
 /* Rubber ink postmark stamp */
@@ -259,7 +425,7 @@ a.polaroid:hover {
   border: 1.5px solid currentColor;
   border-radius: 3px;
   padding: 0.2rem 0.55rem;
-  font-family: var(--font-courier-prime), var(--font-geist-mono), var(--font-plex-thai), monospace;
+  font-family: var(--font-courier-prime), var(--font-geist-mono), var(--font-noto-sans-thai), monospace;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;

@@ -6,8 +6,11 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/components/AuthProvider";
 import { createClient } from "@/lib/supabase/client";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { LanguageToggle } from "@/components/LanguageToggle";
+import {
+  PushpinBrandIcon,
+  SearchIcon,
+  SettingsIcon,
+} from "@/components/FieldIcons";
 
 export function Navbar() {
   const t = useTranslations("Nav");
@@ -54,84 +57,63 @@ export function Navbar() {
     user?.email?.split("@")[0] ||
     t("profile");
 
-  const initials = displayName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part: string) => part[0]?.toUpperCase() ?? "")
-    .join("") || "PS";
+  const initials =
+    displayName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part: string) => part[0]?.toUpperCase() ?? "")
+      .join("") || "PS";
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-paper/95 backdrop-blur-md">
-      <nav className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5">
-        {/* Brand */}
-        <Link href="/" className="group flex shrink-0 items-center gap-2.5">
-          <span
-            aria-hidden
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-magenta shadow-xs transition group-hover:-rotate-6"
-          >
-            <svg
-              className="h-4 w-4"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M16 3l5 5-2 2-1.5-.5L14 13l1.5 5.5-1.5 1.5-4.5-4.5-5 5-1.5-1.5 5-5L3.5 9.5 5 8l5.5 1.5L14 6l-.5-1.5L15.5 3z" />
-            </svg>
-          </span>
-          <div className="leading-none">
-            <span className="font-display block text-base font-bold tracking-tight text-ink sm:text-lg">
-              Pin<span className="text-magenta">Snap</span>
+    <header className="sticky top-0 z-30 border-b border-outline bg-surface-page/95 px-gutter-md py-gutter-sm backdrop-blur-sm md:px-gutter-lg">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-gutter-md">
+        {/* Left Brand Mark */}
+        <Link
+          href="/"
+          className="group flex shrink-0 items-center gap-gutter-sm rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <div className="flex h-9 w-9 items-center justify-center rounded-[4px] border border-outline bg-surface-card shadow-sm transition-transform duration-[120ms] group-hover:-rotate-6">
+            <PushpinBrandIcon className="h-5 w-5" />
+          </div>
+          <div className="flex flex-col">
+            <span className="font-headline text-title-lg leading-none text-on-surface">
+              PinSnap
             </span>
-            <span className="font-typewriter block text-[9px] font-bold uppercase tracking-[0.18em] text-ink-muted">
+            <span className="mt-0.5 font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
               FIELD JOURNAL
             </span>
           </div>
         </Link>
 
-        {/* Global Search Bar (matching home.png / new-pin.png / Profile.png) */}
-        <form
-          onSubmit={handleSearchSubmit}
-          className="relative hidden max-w-md flex-1 md:block"
-        >
-          <svg
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+        {/* Center Search Bar */}
+        <div className="mx-auto hidden max-w-md flex-1 sm:flex">
+          <form
+            role="search"
+            onSubmit={handleSearchSubmit}
+            className="relative flex w-full items-center rounded-[10px] border border-outline bg-surface-container-low px-gutter-md py-gutter-sm transition-colors duration-[120ms] focus-within:border-primary focus-within:ring-1 focus-within:ring-primary"
           >
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.3-4.3" />
-          </svg>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("searchPlaceholder")}
-            aria-label={t("searchPlaceholder")}
-            className="w-full rounded-lg border border-border bg-surface-2/85 py-1.5 pl-10 pr-4 text-sm text-ink placeholder:text-ink-muted/85 outline-none transition focus:border-magenta focus:bg-surface focus:ring-2 focus:ring-magenta/15"
-          />
-        </form>
+            <SearchIcon className="mr-gutter-sm h-[18px] w-[18px] shrink-0 text-on-surface-variant" />
+            <input
+              id="home-search-input"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label={t("searchPlaceholder")}
+              placeholder={t("searchPlaceholder")}
+              className="w-full border-0 bg-transparent p-0 text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:ring-0"
+            />
+          </form>
+        </div>
 
-        {/* Right Utility Controls */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <Link
-            href="/users"
-            className="hidden rounded-md px-2 py-1.5 text-xs font-medium text-ink-muted transition hover:bg-surface-2 hover:text-ink lg:inline-flex"
-          >
-            {t("people")}
-          </Link>
-
+        {/* Right Signed-In Traveler Controls */}
+        <div className="flex shrink-0 items-center gap-gutter-sm">
           {loading ? null : user ? (
             <Link
               href="/profile"
-              className="flex items-center gap-2 rounded-full border border-border bg-surface-2/90 py-1 pl-1 pr-3 text-xs font-semibold text-ink transition hover:border-magenta/50 hover:bg-surface"
+              className="inline-flex items-center gap-gutter-sm rounded-full border border-outline bg-surface-container-low py-1 pl-1.5 pr-gutter-md transition-colors duration-[120ms] hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-navy text-[10px] font-bold text-white">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary font-label text-label-sm text-on-secondary">
                 {activeProfile?.avatar_url ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
                   <img
@@ -143,14 +125,14 @@ export function Navbar() {
                   initials
                 )}
               </span>
-              <span className="hidden max-w-[110px] truncate sm:inline">
+              <span className="hidden max-w-[120px] truncate font-title text-title-sm text-on-surface md:inline">
                 {displayName}
               </span>
             </Link>
           ) : (
             <Link
               href="/login"
-              className="rounded-lg bg-magenta px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:opacity-90"
+              className="inline-flex items-center justify-center rounded-[10px] bg-primary px-gutter-md py-1.5 font-title text-title-sm text-on-primary shadow-[0_2px_0_#680200] transition-opacity duration-[120ms] hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               {t("logIn")}
             </Link>
@@ -159,28 +141,12 @@ export function Navbar() {
           <Link
             href="/settings"
             aria-label={t("settings")}
-            title={t("settings")}
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-transparent text-ink-muted transition hover:border-border hover:bg-surface-2 hover:text-ink"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-on-surface transition-colors duration-[120ms] ease-out hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <svg
-              className="h-4 w-4"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
+            <SettingsIcon className="h-[22px] w-[22px]" />
           </Link>
-
-          <LanguageToggle />
-          <ThemeToggle />
         </div>
-      </nav>
+      </div>
     </header>
   );
 }

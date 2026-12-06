@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  formatCoordinates,
-  formatGemTip,
-  type MapPin,
-} from "@/lib/pin";
+import { formatGemTip, type MapPin } from "@/lib/pin";
 import { GemIcon } from "@/components/GemTipsSelector";
+import {
+  BookmarkIcon,
+  ChatBubbleIcon,
+  FavoriteIcon,
+  ThumbUpIcon,
+} from "@/components/FieldIcons";
 
 function formatShortDate(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -39,7 +41,6 @@ export function JournalFeedCard({
     t("Fallback.pinnedLocation");
   const isPolaroidStyle = index % 2 === 0;
   const dateStr = formatShortDate(pin.visited_at || pin.created_at);
-  const coords = formatCoordinates(pin.lat, pin.lng);
   const initials =
     (pin.owner_display_name || "PS")
       .split(/\s+/)
@@ -49,182 +50,212 @@ export function JournalFeedCard({
       .join("") || "PS";
 
   return (
-    <article className="group flex h-full flex-col rounded-xl border border-border bg-surface p-4 shadow-xs transition hover:border-kraft-line hover:shadow-md sm:p-5">
-      {/* Photo area — alternates between taped tilted Polaroid and framed field photo like home.png */}
-      <button
-        type="button"
-        onClick={onClick}
-        className="block w-full text-left focus:outline-none"
-      >
-        {isPolaroidStyle ? (
-          <div className="mx-auto mb-5 mt-2 max-w-[88%]">
-            <div className="polaroid relative -rotate-1 transition duration-300 group-hover:rotate-0">
-              <div
-                aria-hidden
-                className="scotch-tape absolute -top-3 left-1/2 z-10 h-5 w-16 -translate-x-1/2"
-              />
-              <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={pin.photo_url}
-                  alt={pin.title ?? location}
-                  className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).style.opacity = "0.2";
-                  }}
+    <article className="group flex h-full flex-col justify-between gap-gutter-md rounded-[8px] border border-outline bg-surface-card p-gutter-md text-on-surface shadow-sm transition-shadow duration-[120ms] hover:shadow-md md:p-gutter-lg">
+      <div className="flex flex-col gap-gutter-md">
+        {/* Photo area — alternates between Taped Tilted Polaroid and Full-Bleed Travel Photo */}
+        <button
+          type="button"
+          onClick={onClick}
+          className="block w-full rounded-[4px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {isPolaroidStyle ? (
+            <div className="relative mx-auto w-full max-w-xs pt-gutter-sm">
+              <div className="relative -rotate-2 border border-outline bg-surface-card p-gutter-sm pb-gutter-md shadow-md transition-transform duration-[240ms] ease-[cubic-bezier(0.2,0,0,1)] group-hover:rotate-0">
+                {/* Masking Tape */}
+                <div
+                  className="masking-tape absolute -top-3 left-1/2 z-10 h-5 w-16 -translate-x-1/2 rotate-1 shadow-xs"
+                  aria-hidden="true"
                 />
-                {pin.is_hidden_gem && (
-                  <span className="font-typewriter absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-sun px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
-                    <GemIcon className="h-3 w-3" />
-                    GEM
-                  </span>
-                )}
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-surface-container">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={pin.photo_url}
+                    alt={pin.title ?? location}
+                    className="h-full w-full object-cover transition-transform duration-[240ms] group-hover:scale-[1.02]"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.opacity = "0.2";
+                    }}
+                  />
+                  {pin.is_hidden_gem && (
+                    <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-sun px-2 py-0.5 font-label text-label-sm uppercase text-white shadow-xs">
+                      <GemIcon className="h-3 w-3" />
+                      GEM
+                    </span>
+                  )}
+                </div>
+                <p className="mt-gutter-sm truncate text-center font-label text-label-md text-on-surface">
+                  {pin.title || location}
+                </p>
               </div>
-              <p className="font-display truncate pt-2 text-center text-xs font-bold text-ink">
-                {pin.title || location}
-              </p>
+            </div>
+          ) : (
+            <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[4px] border border-outline bg-surface-container">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={pin.photo_url}
+                alt={pin.title ?? location}
+                className="h-full w-full object-cover transition-transform duration-[240ms] group-hover:scale-[1.02]"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.opacity = "0.2";
+                }}
+              />
+              {pin.is_hidden_gem && (
+                <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-sun px-2.5 py-0.5 font-label text-label-sm uppercase text-white shadow-xs">
+                  <GemIcon className="h-3 w-3" />
+                  HIDDEN GEM
+                </span>
+              )}
+            </div>
+          )}
+        </button>
+
+        {/* Author Row + Postmark Stamp */}
+        <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
+          <div className="flex min-w-0 items-center gap-gutter-sm">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-outline bg-surface-container font-label text-label-sm text-on-surface">
+              {pin.owner_avatar_url ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={pin.owner_avatar_url}
+                  alt={pin.owner_display_name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                initials
+              )}
+            </span>
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate font-title text-title-sm text-on-surface">
+                {pin.owner_display_name || t("Fallback.pinner")}
+              </span>
+              <span className="font-label text-label-sm tabular-nums text-on-surface-variant">
+                {dateStr}
+              </span>
             </div>
           </div>
-        ) : (
-          <div className="relative mb-4 aspect-[4/3] w-full overflow-hidden rounded-lg border border-border bg-surface-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={pin.photo_url}
-              alt={pin.title ?? location}
-              className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.02]"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.opacity = "0.2";
-              }}
-            />
-            {pin.is_hidden_gem && (
-              <span className="font-typewriter absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-sun px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-xs">
-                <GemIcon className="h-3 w-3" />
-                HIDDEN GEM
+
+          {/* Circular Stamp + Wavy Postmark */}
+          <div
+            className={`flex shrink-0 items-center gap-1 ${
+              pin.is_hidden_gem ? "text-sun" : "text-primary"
+            }`}
+            aria-hidden="true"
+          >
+            <span
+              className={`flex h-8 w-8 items-center justify-center rounded-full border ${
+                pin.is_hidden_gem ? "border-sun" : "border-primary"
+              }`}
+            >
+              {pin.is_hidden_gem ? (
+                <GemIcon className="h-4 w-4" />
+              ) : isPolaroidStyle ? (
+                <ThumbUpIcon className="h-[15px] w-[15px]" />
+              ) : (
+                <FavoriteIcon filled className="h-[15px] w-[15px]" />
+              )}
+            </span>
+            <svg
+              className="h-5 w-8 text-on-surface-variant"
+              viewBox="0 0 40 20"
+              fill="none"
+            >
+              <path
+                d="M2 4 Q12 1 22 4 T38 4"
+                stroke="currentColor"
+                strokeWidth="1"
+              />
+              <path
+                d="M2 10 Q12 7 22 10 T38 10"
+                stroke="currentColor"
+                strokeWidth="1"
+              />
+              <path
+                d="M2 16 Q12 13 22 16 T38 16"
+                stroke="currentColor"
+                strokeWidth="1"
+              />
+            </svg>
+          </div>
+        </div>
+
+        {/* Bracketed Tag & Memo */}
+        <div className="flex flex-col gap-gutter-sm">
+          <div className="flex items-center justify-between gap-2 border-b border-dashed border-outline pb-gutter-xs">
+            <span
+              className={`font-label text-label-md ${
+                pin.is_hidden_gem ? "text-sun" : "text-on-surface"
+              }`}
+            >
+              {pin.is_hidden_gem
+                ? t("HomeTabs.hiddenGemBracket")
+                : t("HomeTabs.visitedBracket")}
+            </span>
+            {!isPolaroidStyle && (
+              <span className="truncate font-label text-label-sm text-on-surface-variant">
+                {location}
               </span>
             )}
           </div>
-        )}
-      </button>
 
-      {/* Author row + postmark wave stamp */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-surface-2 font-typewriter text-[11px] font-bold text-ink">
-            {pin.owner_avatar_url ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={pin.owner_avatar_url}
-                alt={pin.owner_display_name}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              initials
-            )}
-          </span>
-          <div className="min-w-0">
-            <p className="font-display truncate text-sm font-bold leading-tight text-ink">
-              {pin.owner_display_name || t("Fallback.pinner")}
-            </p>
-            <p className="font-typewriter text-[11px] text-ink-muted">
-              {dateStr}
-            </p>
-          </div>
-        </div>
-
-        {/* Postmark wave icon */}
-        <div className="flex shrink-0 items-center gap-1 text-magenta/85" aria-hidden="true">
-          <span
-            className={`flex h-7 w-7 items-center justify-center rounded-full border text-xs ${
-              pin.is_hidden_gem
-                ? "border-sun bg-sun/10 text-sun"
-                : "border-magenta/70 bg-magenta/5 text-magenta"
-            }`}
+          <button
+            type="button"
+            onClick={onClick}
+            className="rounded-[2px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            {pin.is_hidden_gem ? <GemIcon className="h-3.5 w-3.5" /> : "✦"}
-          </span>
-          <svg className="h-4 w-7 text-ink-muted/65" viewBox="0 0 36 16" fill="none">
-            <path d="M1 4c4-2 8 2 12 0s8 2 12 0 6 1 10 0" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M1 8c4-2 8 2 12 0s8 2 12 0 6 1 10 0" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-            <path d="M1 12c4-2 8 2 12 0s8 2 12 0 6 1 10 0" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-          </svg>
+            {pin.title && !isPolaroidStyle && (
+              <h3 className="mb-1 font-title text-title-sm text-on-surface transition-colors group-hover:text-primary">
+                {pin.title}
+              </h3>
+            )}
+            <p className="line-clamp-3 text-pretty font-label text-label-md text-on-surface-variant">
+              {pin.notes || location}
+            </p>
+          </button>
+
+          {/* Hidden Gem know-before-you-go tags */}
+          {pin.is_hidden_gem && pin.gem_tips?.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {pin.gem_tips.map((tip) => {
+                const f = formatGemTip(tip, locale);
+                return (
+                  <span
+                    key={tip}
+                    className="inline-flex items-center gap-1 rounded-full border border-sun/45 bg-sun/10 px-2.5 py-0.5 font-label text-label-sm text-on-surface"
+                  >
+                    <span aria-hidden="true">{f.icon}</span>
+                    <span>{f.label}</span>
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Bracket status & coordinates row */}
-      <div className="mt-3 flex items-center justify-between gap-2 border-b border-dashed border-border pb-2 font-typewriter text-[11px]">
-        <span
-          className={`font-bold ${
-            pin.is_hidden_gem ? "text-sun" : "text-ink"
-          }`}
-        >
-          {pin.is_hidden_gem
-            ? t("HomeTabs.hiddenGemBracket")
-            : t("HomeTabs.visitedBracket")}
-        </span>
-        <span className="truncate text-ink-muted">{coords}</span>
-      </div>
-
-      {/* Title & Memo */}
-      <button
-        type="button"
-        onClick={onClick}
-        className="mt-2.5 flex-1 text-left focus:outline-none"
-      >
-        {pin.title && !isPolaroidStyle && (
-          <h3 className="font-display text-sm font-bold text-ink group-hover:text-magenta">
-            {pin.title}
-          </h3>
-        )}
-        <p className="mt-1 line-clamp-3 font-typewriter text-xs leading-relaxed text-ink/90">
-          {pin.notes || location}
-        </p>
-
-        {/* Hidden Gem know-before-you-go tags */}
-        {pin.is_hidden_gem && pin.gem_tips?.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {pin.gem_tips.map((tip) => {
-              const f = formatGemTip(tip, locale);
-              return (
-                <span
-                  key={tip}
-                  className="inline-flex items-center gap-1 rounded-full border border-sun/45 bg-sun/10 px-2.5 py-0.5 text-[11px] font-semibold text-ink"
-                >
-                  <span aria-hidden>{f.icon}</span>
-                  <span>{f.label}</span>
-                </span>
-              );
-            })}
-          </div>
-        )}
-      </button>
-
-      {/* Bottom postcard action footer */}
-      <div className="mt-4 flex items-center justify-between border-t border-dashed border-border pt-3">
-        <div className="flex items-center gap-2">
+      {/* Card Footer Actions */}
+      <footer className="flex items-center justify-between gap-gutter-sm border-t border-dashed border-outline-variant pt-gutter-sm">
+        <div className="flex items-center gap-gutter-md">
           <button
             type="button"
             onClick={() => setLiked((v) => !v)}
             aria-pressed={liked}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+            aria-label={`Like ${pin.title || location}`}
+            className={`flex h-8 w-8 items-center justify-center rounded-full border transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               liked
-                ? "border-magenta bg-magenta text-white"
-                : "border-magenta/40 bg-surface text-magenta hover:bg-magenta/10"
+                ? "border-primary bg-primary text-on-primary"
+                : "border-primary/60 text-primary hover:bg-primary hover:text-on-primary"
             }`}
           >
-            <span aria-hidden>👍</span>
-            <span className="font-typewriter">{liked ? 1 : 0}</span>
+            <ThumbUpIcon filled={liked} className="h-[14px] w-[14px]" />
           </button>
 
           <button
             type="button"
             onClick={onClick}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-ink-muted transition hover:bg-surface-2 hover:text-ink"
-            aria-label={location}
+            aria-label={`View details for ${pin.title || location}`}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-on-surface transition-colors duration-[120ms] hover:bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <span aria-hidden>📍</span>
-            <span className="max-w-[140px] truncate font-typewriter text-[11px]">
-              {location}
-            </span>
+            <ChatBubbleIcon className="h-[17px] w-[17px]" />
           </button>
         </div>
 
@@ -232,25 +263,16 @@ export function JournalFeedCard({
           type="button"
           onClick={() => setSaved((v) => !v)}
           aria-pressed={saved}
-          aria-label="Bookmark"
-          className={`flex h-7 w-7 items-center justify-center rounded border border-dashed transition ${
+          aria-label={`Save postcard for ${pin.title || location}`}
+          className={`flex h-9 w-9 items-center justify-center rounded-[2px] border-2 border-dashed transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
             saved
-              ? "border-magenta bg-magenta text-white"
-              : "border-kraft-line bg-surface-2 text-magenta hover:bg-kraft"
+              ? "border-primary bg-primary text-on-primary"
+              : "border-outline bg-surface-container text-primary hover:bg-surface-container-high"
           }`}
         >
-          <svg
-            className="h-3.5 w-3.5"
-            viewBox="0 0 24 24"
-            fill={saved ? "currentColor" : "none"}
-            stroke="currentColor"
-            strokeWidth="2.2"
-            aria-hidden="true"
-          >
-            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-          </svg>
+          <BookmarkIcon filled className="h-[16px] w-[16px]" />
         </button>
-      </div>
+      </footer>
     </article>
   );
 }

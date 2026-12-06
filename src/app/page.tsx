@@ -50,7 +50,7 @@ export default async function HomePage({
 
   if (error || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
     return (
-      <main className="mx-auto max-w-5xl px-4 py-10">
+      <main className="mx-auto mb-gutter-xl flex w-full max-w-5xl flex-1 flex-col gap-gutter-lg px-gutter-md pb-section pt-gutter-md md:px-gutter-lg">
         <SetupNotice />
       </main>
     );
@@ -59,7 +59,7 @@ export default async function HomePage({
   const summary = summarizePins(pins, locale);
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+    <main className="mx-auto mb-gutter-xl flex w-full max-w-5xl flex-1 flex-col gap-gutter-lg px-gutter-md pb-section pt-gutter-md md:px-gutter-lg">
       <HomeMap
         pins={pins}
         joinMePosts={joinMePosts}
