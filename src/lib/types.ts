@@ -15,6 +15,12 @@ export interface Database {
           display_name: string;
           avatar_url: string;
           bio: string;
+          custom_traveler_id: string;
+          date_of_birth: string;
+          nationality: string;
+          gender: "men" | "women" | "lgbtq" | "unspecified";
+          travel_interests: string[];
+          other_interests: string;
           created_at: string;
         };
         Insert: {
@@ -22,12 +28,24 @@ export interface Database {
           display_name?: string;
           avatar_url?: string;
           bio?: string;
+          custom_traveler_id?: string;
+          date_of_birth?: string;
+          nationality?: string;
+          gender?: "men" | "women" | "lgbtq" | "unspecified";
+          travel_interests?: string[];
+          other_interests?: string;
         };
         Update: {
           id?: string;
           display_name?: string;
           avatar_url?: string;
           bio?: string;
+          custom_traveler_id?: string;
+          date_of_birth?: string;
+          nationality?: string;
+          gender?: "men" | "women" | "lgbtq" | "unspecified";
+          travel_interests?: string[];
+          other_interests?: string;
         };
         Relationships: [];
       };

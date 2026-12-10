@@ -363,7 +363,8 @@ a.polaroid:hover {
 }
 
 /* Ruled notebook lines for field memos & journal entries */
-.journal-lined {
+.journal-lined,
+.lined-textarea {
   background-color: var(--surface-container-low);
   background-image: repeating-linear-gradient(
     to bottom,
@@ -373,6 +374,40 @@ a.polaroid:hover {
     var(--rule-line) 28px
   );
   line-height: 28px;
+}
+
+/* Open passport booklet center crease / spine shadow */
+.passport-spine {
+  background-image: linear-gradient(
+    to right,
+    rgba(43, 33, 24, 0) 0%,
+    rgba(43, 33, 24, 0.09) 50%,
+    rgba(43, 33, 24, 0) 100%
+  );
+}
+
+.dark .passport-spine {
+  background-image: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.36) 50%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
+/* Custom-sized diagonal airmail watermark for the open passport spread */
+.passport-airmail-watermark {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--primary) 0px,
+    var(--primary) 11px,
+    var(--surface-card) 11px,
+    var(--surface-card) 19px,
+    var(--secondary) 19px,
+    var(--secondary) 30px,
+    var(--surface-card) 30px,
+    var(--surface-card) 38px
+  );
 }
 
 /* Kraft Library Checkout / Running Log Card */

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getTranslations, getLocale } from "next-intl/server";
 import { fetchPins } from "@/lib/pinQueries";
 import { fetchJoinMePosts } from "@/lib/joinMeQueries";
+import { fetchProfilePassport } from "@/lib/profilePassport";
 import TravelerPassport from "@/components/TravelerPassport";
 
 export const dynamic = "force-dynamic";
@@ -21,15 +22,11 @@ export default async function UserProfilePage({
     {
       data: { user },
     },
-    { data: profile },
+    { profile },
     { posts: allJoinMe },
   ] = await Promise.all([
     supabase.auth.getUser(),
-    supabase
-      .from("profiles")
-      .select("id, display_name, avatar_url, bio, created_at")
-      .eq("id", id)
-      .maybeSingle(),
+    fetchProfilePassport(supabase, id),
     fetchJoinMePosts(supabase, t("Fallback.pinner")),
   ]);
 
@@ -43,14 +40,16 @@ export default async function UserProfilePage({
   });
 
   const userJoinMe = allJoinMe.filter((p) => p.owner_id === id);
+  const isOwnProfile = Boolean(user && user.id === profile.id);
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
       <TravelerPassport
         profile={profile}
+        email={isOwnProfile ? (user?.email ?? "") : undefined}
         pins={pins}
         joinMePosts={userJoinMe}
-        isOwnProfile={Boolean(user && user.id === profile.id)}
+        isOwnProfile={isOwnProfile}
         locale={locale}
       />
     </main>

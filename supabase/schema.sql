@@ -349,4 +349,39 @@ begin
   end if;
 end $$;
 
+-- =====================================================================
+-- Migration: Edit Profile Passport fields on `public.profiles`
+-- Adds custom traveler ID / passport number, date of birth, nationality,
+-- gender, travel interests, and other interests. Safe to re-run.
+-- =====================================================================
+alter table public.profiles
+  add column if not exists custom_traveler_id text not null default '';
+
+alter table public.profiles
+  add column if not exists date_of_birth text not null default '';
+
+alter table public.profiles
+  add column if not exists nationality text not null default 'Thai';
+
+alter table public.profiles
+  add column if not exists gender text not null default 'men';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'profiles_gender_check'
+  ) then
+    alter table public.profiles
+      add constraint profiles_gender_check
+      check (gender in ('men', 'women', 'lgbtq', 'unspecified'));
+  end if;
+end $$;
+
+alter table public.profiles
+  add column if not exists travel_interests text[] not null default '{}';
+
+alter table public.profiles
+  add column if not exists other_interests text not null default '';
+
+
 

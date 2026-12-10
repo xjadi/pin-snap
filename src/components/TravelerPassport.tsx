@@ -6,13 +6,26 @@ import { useTranslations } from "next-intl";
 import MapView from "@/components/MapView";
 import PinDetailModal, { type PinEditPatch } from "@/components/PinDetailModal";
 import JoinMeDetailModal from "@/components/JoinMeDetailModal";
-import ProfileEditor from "@/app/profile/ProfileEditor";
+import ProfileEditor, {
+  PassportFlagSvg,
+  TravelInterestIcon,
+  useMergedPassportProfile,
+} from "@/app/profile/ProfileEditor";
 import { JoinMeCard } from "@/components/JoinMeCard";
 import { JoinMeIcon } from "@/components/JoinMeIcon";
 import { GemIcon } from "@/components/GemTipsSelector";
 import { useAuth } from "@/components/AuthProvider";
 import { usePinMutations } from "@/lib/usePinMutations";
 import { reverseGeocode } from "@/lib/geocode";
+import {
+  TRAVEL_INTERESTS,
+  formatDefaultPassportNo,
+  getNationalityByNameOrCode,
+  getNationalityLabel,
+  resolvePassportAvatar,
+  type ProfilePassportData,
+  type RawProfileRow,
+} from "@/lib/profilePassport";
 import {
   countryFlag,
   filterPins,
@@ -44,13 +57,7 @@ export default function TravelerPassport({
   needsOnboarding = false,
   locale = "en",
 }: {
-  profile: {
-    id: string;
-    display_name: string;
-    avatar_url: string;
-    bio: string;
-    created_at?: string;
-  };
+  profile: ProfilePassportData | RawProfileRow;
   email?: string;
   pins: MapPin[];
   joinMePosts?: JoinMePost[];
@@ -62,6 +69,18 @@ export default function TravelerPassport({
   const { user, loading } = useAuth();
   const { updatePin, deletePin } = usePinMutations();
 
+  const hydratedProfile = useMergedPassportProfile(profile);
+  const [savedProfile, setSavedProfile] = useState<ProfilePassportData | null>(
+    null,
+  );
+  const localProfile =
+    savedProfile && savedProfile.id === hydratedProfile.id
+      ? savedProfile
+      : hydratedProfile;
+
+  const [failedHeaderAvatarUrl, setFailedHeaderAvatarUrl] = useState<
+    string | null
+  >(null);
   const [localPins, setLocalPins] = useState<MapPin[]>(pins);
   const [localJoinMe, setLocalJoinMe] = useState<JoinMePost[]>(joinMePosts);
   const [showEditor, setShowEditor] = useState(needsOnboarding);
@@ -70,6 +89,27 @@ export default function TravelerPassport({
   const [activeJoinMe, setActiveJoinMe] = useState<JoinMePost | null>(null);
   const [relocating, setRelocating] = useState(false);
   const [activeCountry, setActiveCountry] = useState<string | null>(null);
+
+  const headerAvatarUrl = resolvePassportAvatar(
+    localProfile.avatar_url,
+    localProfile.gender,
+  );
+  const headerAvatarError = failedHeaderAvatarUrl === headerAvatarUrl;
+
+  const headerNationality = useMemo(
+    () => getNationalityByNameOrCode(localProfile.nationality),
+    [localProfile.nationality],
+  );
+  const passportNo =
+    localProfile.custom_traveler_id.trim() ||
+    formatDefaultPassportNo(localProfile.id);
+  const activeInterests = useMemo(
+    () =>
+      TRAVEL_INTERESTS.filter((item) =>
+        localProfile.travel_interests.includes(item.id),
+      ),
+    [localProfile.travel_interests],
+  );
 
   const flyNonceRef = useRef(0);
   const fitNonceRef = useRef(0);
@@ -117,7 +157,7 @@ export default function TravelerPassport({
 
   const worldPct = ((summary.totalCountries / 195) * 100).toFixed(1);
   const initials =
-    (profile.display_name || "PS")
+    (localProfile.display_name || "PS")
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
@@ -172,7 +212,7 @@ export default function TravelerPassport({
 
   return (
     <div className="space-y-7">
-      {needsOnboarding && isOwnProfile && (
+      {needsOnboarding && isOwnProfile && !showEditor && (
         <div className="font-typewriter rounded-lg border-2 border-dashed border-sun/60 bg-sun/10 p-4 text-xs font-bold text-ink">
           ★ {t("Profile.banner")}
         </div>
@@ -185,7 +225,7 @@ export default function TravelerPassport({
         <div className="p-5 sm:p-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-border pb-3">
             <span className="font-typewriter text-[11px] font-bold uppercase tracking-[0.18em] text-magenta">
-              {t("Passport.header")} · NO. PS-2026-{profile.id.slice(0, 4).toUpperCase()}
+              {t("Passport.header")} · NO. {passportNo}
             </span>
 
             {isOwnProfile ? (
@@ -193,9 +233,11 @@ export default function TravelerPassport({
                 <button
                   type="button"
                   onClick={() => setShowEditor((v) => !v)}
-                  className="font-typewriter inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-ink transition hover:border-magenta hover:text-magenta"
+                  className="font-typewriter inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface-2 px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-ink transition hover:border-magenta hover:text-magenta"
                 >
-                  ✎ {t("Profile.editProfile")}
+                  {showEditor
+                    ? `✕ ${t("Profile.closeEditor")}`
+                    : `✎ ${t("Profile.editProfile")}`}
                 </button>
                 <Link
                   href="/settings"
@@ -217,11 +259,12 @@ export default function TravelerPassport({
 
           <div className="mt-5 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
             <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-kraft-line bg-surface-2 font-typewriter text-xl font-bold text-ink shadow-xs">
-              {profile.avatar_url ? (
+              {headerAvatarUrl && !headerAvatarError ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={profile.avatar_url}
-                  alt={profile.display_name}
+                  src={headerAvatarUrl}
+                  alt={localProfile.display_name}
+                  onError={() => setFailedHeaderAvatarUrl(headerAvatarUrl)}
                   className="h-full w-full object-cover"
                 />
               ) : (
@@ -232,10 +275,19 @@ export default function TravelerPassport({
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="font-display text-2xl font-bold tracking-tight text-ink">
-                  {profile.display_name}
+                  {localProfile.display_name}
                 </h1>
                 <span className="font-typewriter inline-flex items-center gap-1 rounded-full border border-dashed border-verde bg-verde/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-verde">
                   ✓ {t("Passport.verified")}
+                </span>
+                <span className="font-typewriter inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2.5 py-0.5 text-[11px] font-bold text-ink">
+                  <span className="inline-flex overflow-hidden rounded-[2px] border border-on-surface-variant/30">
+                    <PassportFlagSvg
+                      nationality={headerNationality}
+                      className="h-3.5 w-5"
+                    />
+                  </span>
+                  <span>{getNationalityLabel(headerNationality, locale)}</span>
                 </span>
               </div>
 
@@ -250,10 +302,38 @@ export default function TravelerPassport({
             </div>
           </div>
 
-          {profile.bio && (
-            <p className="mt-4 border-b border-dashed border-border pb-4 text-sm leading-relaxed text-ink-muted">
-              {profile.bio}
-            </p>
+          {(localProfile.bio ||
+            activeInterests.length > 0 ||
+            localProfile.other_interests) && (
+            <div className="mt-4 space-y-3 border-b border-dashed border-border pb-4">
+              {localProfile.bio && (
+                <p className="text-sm leading-relaxed text-ink-muted">
+                  {localProfile.bio}
+                </p>
+              )}
+
+              {(activeInterests.length > 0 || localProfile.other_interests) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeInterests.map((interest) => (
+                    <span
+                      key={interest.id}
+                      className="font-typewriter inline-flex items-center gap-1 rounded-sm border border-outline bg-surface-container-low px-2.5 py-0.5 text-[11px] font-bold text-on-surface"
+                    >
+                      <TravelInterestIcon
+                        icon={interest.icon}
+                        className="h-3.5 w-3.5 text-primary"
+                      />
+                      <span>{t(`Profile.${interest.labelKey}`)}</span>
+                    </span>
+                  ))}
+                  {localProfile.other_interests && (
+                    <span className="font-typewriter inline-flex items-center rounded-sm border border-dashed border-outline bg-surface-card px-2.5 py-0.5 text-[11px] text-on-surface-variant">
+                      {localProfile.other_interests}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
           {/* 4-column Passport Stats */}
@@ -297,8 +377,11 @@ export default function TravelerPassport({
       {/* Collapsible Profile Editor when editing own profile */}
       {isOwnProfile && showEditor && (
         <ProfileEditor
-          initial={{ ...profile, created_at: profile.created_at ?? "" }}
+          initial={localProfile}
           email={email ?? ""}
+          locale={locale}
+          onSaved={(updated) => setSavedProfile(updated)}
+          onClose={() => setShowEditor(false)}
         />
       )}
 
