@@ -383,5 +383,52 @@ alter table public.profiles
 alter table public.profiles
   add column if not exists other_interests text not null default '';
 
+-- =====================================================================
+-- Migration: Pinner social connections & friend requests
+-- Lets travelers send, accept, and decline Pinner connection requests
+-- from the Home feed and Pinners Directory. Safe to re-run.
+-- =====================================================================
+create table if not exists public.pinner_connections (
+  id uuid primary key default gen_random_uuid(),
+  requester_id uuid not null references auth.users (id) on delete cascade references public.profiles (id) on delete cascade,
+  recipient_id uuid not null references auth.users (id) on delete cascade references public.profiles (id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'declined')),
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (requester_id <> recipient_id),
+  unique (requester_id, recipient_id)
+);
+
+create index if not exists pinner_connections_requester_status_idx
+  on public.pinner_connections (requester_id, status);
+
+create index if not exists pinner_connections_recipient_status_idx
+  on public.pinner_connections (recipient_id, status);
+
+alter table public.pinner_connections enable row level security;
+
+drop policy if exists "pinner_connections_read_participants" on public.pinner_connections;
+create policy "pinner_connections_read_participants"
+  on public.pinner_connections for select
+  using (auth.uid() = requester_id or auth.uid() = recipient_id);
+
+drop policy if exists "pinner_connections_insert_requester" on public.pinner_connections;
+create policy "pinner_connections_insert_requester"
+  on public.pinner_connections for insert
+  with check (auth.uid() = requester_id);
+
+drop policy if exists "pinner_connections_update_participants" on public.pinner_connections;
+create policy "pinner_connections_update_participants"
+  on public.pinner_connections for update
+  using (auth.uid() = requester_id or auth.uid() = recipient_id)
+  with check (auth.uid() = requester_id or auth.uid() = recipient_id);
+
+drop policy if exists "pinner_connections_delete_participants" on public.pinner_connections;
+create policy "pinner_connections_delete_participants"
+  on public.pinner_connections for delete
+  using (auth.uid() = requester_id or auth.uid() = recipient_id);
+
+
 
 

@@ -16,7 +16,8 @@ export function BottomNav() {
   const t = useTranslations("Nav");
 
   const isHome = pathname === "/";
-  const isJoinMe = pathname.startsWith("/join-me");
+  const isPinners =
+    pathname.startsWith("/pinners") || pathname.startsWith("/users");
   const isAdd = pathname.startsWith("/add");
   const isInbox = pathname.startsWith("/inbox") || pathname.startsWith("/stamps");
   const isProfile =
@@ -49,20 +50,20 @@ export function BottomNav() {
           <span className="font-body text-body-sm">{t("home")}</span>
         </Link>
 
-        {/* Pinner / Join Me */}
+        {/* Pinners Directory */}
         <Link
-          href="/join-me"
-          aria-current={isJoinMe ? "page" : undefined}
-          className={itemClass(isJoinMe)}
+          href="/pinners"
+          aria-current={isPinners ? "page" : undefined}
+          className={itemClass(isPinners)}
         >
-          {isJoinMe && (
+          {isPinners && (
             <span
               className="mb-0.5 h-0.5 w-8 rounded-full bg-primary"
               aria-hidden="true"
             />
           )}
-          <GroupNavIcon filled={isJoinMe} className="h-[22px] w-[22px]" />
-          <span className="font-body text-body-sm">{t("joinMe")}</span>
+          <GroupNavIcon filled={isPinners} className="h-[22px] w-[22px]" />
+          <span className="font-body text-body-sm">{t("pinners")}</span>
         </Link>
 
         {/* Center Floating Circular "+" New Pin Button */}

@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { createClient } from "@/lib/supabase/client";
 import MapView from "@/components/MapView";
 import PinDetailModal, { type PinEditPatch } from "@/components/PinDetailModal";
 import JoinMeDetailModal from "@/components/JoinMeDetailModal";
@@ -17,6 +18,15 @@ import SummaryPanel from "@/components/SummaryPanel";
 import { JoinMeComposer } from "@/app/join-me/JoinMeComposer";
 import { useAuth } from "@/components/AuthProvider";
 import { usePinMutations } from "@/lib/usePinMutations";
+import {
+  EMPTY_LOCAL_CONNECTIONS,
+  mergeConnectionMaps,
+  readLocalPinnerConnections,
+  respondToPinnerRequest,
+  sendPinnerRequest,
+  subscribeLocalPinnerConnections,
+  type ConnectionMap,
+} from "@/lib/pinnerConnections";
 import {
   countryFlag,
   filterPins,
@@ -49,6 +59,9 @@ export default function HomeMap({
   pins,
   joinMePosts = [],
   initialIsSignedIn = false,
+  initialCurrentUserId = null,
+  initialConnections = {},
+  pinCountByUser = {},
   initialTab = "explore",
   initialLayer = "all",
   initialQuery = "",
@@ -59,6 +72,9 @@ export default function HomeMap({
   pins: MapPin[];
   joinMePosts?: JoinMePost[];
   initialIsSignedIn?: boolean;
+  initialCurrentUserId?: string | null;
+  initialConnections?: ConnectionMap;
+  pinCountByUser?: Record<string, number>;
   initialTab?: HomeTab;
   initialLayer?: MapLayer;
   initialQuery?: string;
@@ -72,6 +88,27 @@ export default function HomeMap({
   const { updatePin, deletePin } = usePinMutations();
 
   const isSignedIn = loading ? initialIsSignedIn : Boolean(user);
+  const currentUserId = loading ? initialCurrentUserId : (user?.id ?? null);
+
+  const [connectionOverrides, setConnectionOverrides] =
+    useState<ConnectionMap>(initialConnections);
+  const [busyPeerIds, setBusyPeerIds] = useState<Record<string, boolean>>({});
+
+  const localConnectionRows = useSyncExternalStore(
+    subscribeLocalPinnerConnections,
+    () => readLocalPinnerConnections(currentUserId),
+    () => EMPTY_LOCAL_CONNECTIONS,
+  );
+
+  const connections = useMemo(
+    () =>
+      mergeConnectionMaps(
+        connectionOverrides,
+        localConnectionRows,
+        currentUserId,
+      ),
+    [connectionOverrides, localConnectionRows, currentUserId],
+  );
 
   const [activeTab, setActiveTab] = useState<HomeTab>(initialTab);
   const [localPins, setLocalPins] = useState<MapPin[]>(pins);
@@ -103,6 +140,8 @@ export default function HomeMap({
   const [toast, setToast] = useState<{
     message: string;
     postId?: string;
+    href?: string;
+    linkLabel?: string;
   } | null>(null);
 
   const fitNonceRef = useRef(0);
@@ -236,6 +275,116 @@ export default function HomeMap({
 
   const canEditActive =
     !loading && Boolean(user && active && active.owner_id === user.id);
+
+  const resolvedPinCountByUser = useMemo(() => {
+    const counts: Record<string, number> = { ...pinCountByUser };
+    for (const p of localPins) {
+      if (!p.owner_id) continue;
+      if (counts[p.owner_id] === undefined) {
+        counts[p.owner_id] = localPins.filter(
+          (item) => item.owner_id === p.owner_id,
+        ).length;
+      }
+    }
+    return counts;
+  }, [pinCountByUser, localPins]);
+
+  async function handleRequestPinner(ownerId: string, ownerName: string) {
+    if (!isSignedIn || !currentUserId) {
+      router.push("/login?next=%2F");
+      return;
+    }
+    if (!ownerId || ownerId === currentUserId || busyPeerIds[ownerId]) {
+      return;
+    }
+
+    setBusyPeerIds((prev) => ({ ...prev, [ownerId]: true }));
+    try {
+      const supabase = createClient();
+      const res = await sendPinnerRequest(supabase, currentUserId, ownerId);
+      if (res.ok) {
+        setConnectionOverrides((prev) => ({
+          ...prev,
+          [ownerId]: {
+            status: "outgoing_pending",
+            connectionId: res.connection?.id,
+            note: res.connection?.note,
+            createdAt: res.connection?.created_at,
+          },
+        }));
+        setToast({
+          message: t("Pinners.requestSentToast", { name: ownerName }),
+          href: "/pinners?tab=discover",
+          linkLabel: t("Pinners.title"),
+        });
+      } else {
+        setToast({
+          message: res.error || t("Pinners.requestError"),
+        });
+      }
+    } catch {
+      setToast({
+        message: t("Pinners.requestError"),
+      });
+    } finally {
+      setBusyPeerIds((prev) => {
+        const next = { ...prev };
+        delete next[ownerId];
+        return next;
+      });
+    }
+  }
+
+  async function handleAcceptPinner(ownerId: string, ownerName: string) {
+    if (!isSignedIn || !currentUserId) {
+      router.push("/login?next=%2F");
+      return;
+    }
+    if (!ownerId || ownerId === currentUserId || busyPeerIds[ownerId]) {
+      return;
+    }
+
+    const existing = connections[ownerId];
+    setBusyPeerIds((prev) => ({ ...prev, [ownerId]: true }));
+    try {
+      const supabase = createClient();
+      const res = await respondToPinnerRequest(supabase, {
+        connectionId: existing?.connectionId,
+        currentUserId,
+        requesterId: ownerId,
+        decision: "accepted",
+      });
+      if (res.ok) {
+        setConnectionOverrides((prev) => ({
+          ...prev,
+          [ownerId]: {
+            ...prev[ownerId],
+            status: "connected",
+            connectionId: existing?.connectionId ?? prev[ownerId]?.connectionId,
+          },
+        }));
+        setToast({
+          message: t("Pinners.addedConfirmation", { name: ownerName }),
+          href: "/pinners",
+          linkLabel: t("Pinners.tabMyPinners"),
+        });
+      } else {
+        setToast({
+          message: res.error || t("Pinners.requestError"),
+        });
+      }
+    } catch {
+      setToast({
+        message: t("Pinners.requestError"),
+      });
+    } finally {
+      setBusyPeerIds((prev) => {
+        const next = { ...prev };
+        delete next[ownerId];
+        return next;
+      });
+    }
+  }
 
   async function handleSave(patch: PinEditPatch) {
     if (!active) return;
@@ -502,6 +651,14 @@ export default function HomeMap({
                     {t("JoinMe.openGroupChat")} →
                   </Link>
                 )}
+                {!toast.postId && toast.href && toast.linkLabel && (
+                  <Link
+                    href={toast.href}
+                    className="font-typewriter underline hover:opacity-80"
+                  >
+                    {toast.linkLabel} →
+                  </Link>
+                )}
               </div>
               <button
                 type="button"
@@ -611,6 +768,16 @@ export default function HomeMap({
                         pin={p}
                         index={i}
                         locale={locale}
+                        ownerPinCount={resolvedPinCountByUser[p.owner_id] ?? 1}
+                        connectionStatus={
+                          connections[p.owner_id]?.status ?? "none"
+                        }
+                        isOwnPost={Boolean(
+                          currentUserId && p.owner_id === currentUserId,
+                        )}
+                        isRequestBusy={Boolean(busyPeerIds[p.owner_id])}
+                        onRequestPinner={handleRequestPinner}
+                        onAcceptPinner={handleAcceptPinner}
                         onClick={() => setActive(p)}
                       />
                     ))}
@@ -1049,6 +1216,18 @@ export default function HomeMap({
                               pin={p}
                               index={i}
                               locale={locale}
+                              ownerPinCount={
+                                resolvedPinCountByUser[p.owner_id] ?? 1
+                              }
+                              connectionStatus={
+                                connections[p.owner_id]?.status ?? "none"
+                              }
+                              isOwnPost={Boolean(
+                                currentUserId && p.owner_id === currentUserId,
+                              )}
+                              isRequestBusy={Boolean(busyPeerIds[p.owner_id])}
+                              onRequestPinner={handleRequestPinner}
+                              onAcceptPinner={handleAcceptPinner}
                               onClick={() => setActive(p)}
                             />
                           ))}

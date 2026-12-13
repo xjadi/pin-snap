@@ -1,13 +1,24 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { formatGemTip, type MapPin } from "@/lib/pin";
+import {
+  computeTravelerRank,
+  type PinnerConnectionStatus,
+} from "@/lib/pinnerConnections";
 import { GemIcon } from "@/components/GemTipsSelector";
 import {
   BookmarkIcon,
   ChatBubbleIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  ExploreIcon,
   FavoriteIcon,
+  FlightIcon,
+  HandshakeIcon,
+  PushPinIcon,
   ThumbUpIcon,
 } from "@/components/FieldIcons";
 
@@ -25,11 +36,23 @@ export function JournalFeedCard({
   pin,
   index,
   locale = "en",
+  ownerPinCount,
+  connectionStatus = "none",
+  isOwnPost = false,
+  isRequestBusy = false,
+  onRequestPinner,
+  onAcceptPinner,
   onClick,
 }: {
   pin: MapPin;
   index: number;
   locale?: string;
+  ownerPinCount?: number;
+  connectionStatus?: PinnerConnectionStatus;
+  isOwnPost?: boolean;
+  isRequestBusy?: boolean;
+  onRequestPinner?: (ownerId: string, ownerName: string) => void;
+  onAcceptPinner?: (ownerId: string, ownerName: string) => void;
   onClick: () => void;
 }) {
   const t = useTranslations();
@@ -41,6 +64,10 @@ export function JournalFeedCard({
     t("Fallback.pinnedLocation");
   const isPolaroidStyle = index % 2 === 0;
   const dateStr = formatShortDate(pin.visited_at || pin.created_at);
+  const authorName = pin.owner_display_name || t("Fallback.pinner");
+  const profileHref = pin.owner_id ? `/users/${pin.owner_id}` : null;
+  const rank = computeTravelerRank(ownerPinCount ?? 1);
+  const rankLabel = t(`Pinners.${rank.labelKey}`);
   const initials =
     (pin.owner_display_name || "PS")
       .split(/\s+/)
@@ -112,22 +139,66 @@ export function JournalFeedCard({
         {/* Author Row + Postmark Stamp */}
         <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
           <div className="flex min-w-0 items-center gap-gutter-sm">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-outline bg-surface-container font-label text-label-sm text-on-surface">
-              {pin.owner_avatar_url ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={pin.owner_avatar_url}
-                  alt={pin.owner_display_name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                initials
-              )}
-            </span>
-            <div className="flex min-w-0 flex-col">
-              <span className="truncate font-title text-title-sm text-on-surface">
-                {pin.owner_display_name || t("Fallback.pinner")}
+            {profileHref ? (
+              <Link
+                href={profileHref}
+                aria-label={authorName}
+                className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-outline bg-surface-container font-label text-label-sm text-on-surface transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {pin.owner_avatar_url ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={pin.owner_avatar_url}
+                    alt={authorName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  initials
+                )}
+              </Link>
+            ) : (
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border border-outline bg-surface-container font-label text-label-sm text-on-surface">
+                {pin.owner_avatar_url ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={pin.owner_avatar_url}
+                    alt={authorName}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  initials
+                )}
               </span>
+            )}
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                {profileHref ? (
+                  <Link
+                    href={profileHref}
+                    className="max-w-full truncate font-title text-title-sm text-on-surface transition-colors hover:text-primary focus-visible:outline-none focus-visible:underline"
+                  >
+                    {authorName}
+                  </Link>
+                ) : (
+                  <span className="max-w-full truncate font-title text-title-sm text-on-surface">
+                    {authorName}
+                  </span>
+                )}
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-[3px] px-1.5 py-0.5 font-typewriter text-[10px] font-bold uppercase leading-none tracking-wider tabular-nums ${rank.badgeClass}`}
+                >
+                  {rank.icon === "flight" ? (
+                    <FlightIcon className="h-3 w-3 shrink-0" />
+                  ) : rank.icon === "explore" ? (
+                    <ExploreIcon className="h-3 w-3 shrink-0" />
+                  ) : (
+                    <PushPinIcon className="h-3 w-3 shrink-0" />
+                  )}
+                  <span>
+                    {rankLabel} • {rank.count}
+                  </span>
+                </span>
+              </div>
               <span className="font-label text-label-sm tabular-nums text-on-surface-variant">
                 {dateStr}
               </span>
@@ -259,19 +330,78 @@ export function JournalFeedCard({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setSaved((v) => !v)}
-          aria-pressed={saved}
-          aria-label={`Save postcard for ${pin.title || location}`}
-          className={`flex h-9 w-9 items-center justify-center rounded-[2px] border-2 border-dashed transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-            saved
-              ? "border-primary bg-primary text-on-primary"
-              : "border-outline bg-surface-container text-primary hover:bg-surface-container-high"
-          }`}
-        >
-          <BookmarkIcon filled className="h-[16px] w-[16px]" />
-        </button>
+        <div className="flex items-center gap-gutter-sm">
+          {!isOwnPost && pin.owner_id && (
+            <>
+              {connectionStatus === "none" && onRequestPinner && (
+                <button
+                  type="button"
+                  disabled={isRequestBusy}
+                  onClick={() => onRequestPinner(pin.owner_id, authorName)}
+                  aria-label={`${t("Pinners.request")} ${authorName}`}
+                  className="inline-flex items-center gap-1 rounded-[4px] bg-primary px-gutter-sm py-1.5 font-title text-title-sm text-on-primary transition-opacity duration-[120ms] hover:opacity-95 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <HandshakeIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {isRequestBusy
+                      ? t("Pinners.requesting")
+                      : t("Pinners.request")}
+                  </span>
+                </button>
+              )}
+
+              {connectionStatus === "outgoing_pending" && (
+                <button
+                  type="button"
+                  disabled
+                  aria-label={`${t("Pinners.requested")} ${authorName}`}
+                  className="inline-flex cursor-default items-center gap-1 rounded-[4px] border border-outline bg-surface-container px-gutter-sm py-1.5 font-title text-title-sm text-on-surface"
+                >
+                  <CheckCircleIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span>{t("Pinners.requested")}</span>
+                </button>
+              )}
+
+              {connectionStatus === "incoming_pending" && onAcceptPinner && (
+                <button
+                  type="button"
+                  disabled={isRequestBusy}
+                  onClick={() => onAcceptPinner(pin.owner_id, authorName)}
+                  aria-label={`${t("Pinners.accept")} ${authorName}`}
+                  className="inline-flex items-center gap-1 rounded-[4px] bg-secondary px-gutter-sm py-1.5 font-title text-title-sm text-on-secondary transition-opacity duration-[120ms] hover:opacity-95 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary"
+                >
+                  <CheckIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {isRequestBusy
+                      ? t("Pinners.requesting")
+                      : t("Pinners.accept")}
+                  </span>
+                </button>
+              )}
+
+              {connectionStatus === "connected" && (
+                <span className="inline-flex items-center gap-1 rounded-[4px] border border-outline bg-surface-container-low px-gutter-sm py-1.5 font-title text-title-sm text-secondary">
+                  <CheckCircleIcon filled className="h-3.5 w-3.5 shrink-0" />
+                  <span>{t("Pinners.myPinnerBadge")}</span>
+                </span>
+              )}
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setSaved((v) => !v)}
+            aria-pressed={saved}
+            aria-label={`Save postcard for ${pin.title || location}`}
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border-2 border-dashed transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              saved
+                ? "border-primary bg-primary text-on-primary"
+                : "border-outline bg-surface-container text-primary hover:bg-surface-container-high"
+            }`}
+          >
+            <BookmarkIcon filled className="h-[16px] w-[16px]" />
+          </button>
+        </div>
       </footer>
     </article>
   );

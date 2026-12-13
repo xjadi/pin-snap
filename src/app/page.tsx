@@ -3,6 +3,10 @@ import { getTranslations, getLocale } from "next-intl/server";
 import { summarizePins } from "@/lib/pin";
 import { fetchPins } from "@/lib/pinQueries";
 import { fetchJoinMePosts } from "@/lib/joinMeQueries";
+import {
+  fetchPinnerConnections,
+  getConnectionStatusMap,
+} from "@/lib/pinnerConnections";
 import HomeMap, { type HomeTab, type MapLayer } from "@/app/HomeMap";
 
 export const dynamic = "force-dynamic";
@@ -40,13 +44,17 @@ export default async function HomePage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [{ pins, error }, { posts: joinMePosts }] = await Promise.all([
-    fetchPins(supabase, {
-      isSignedIn: Boolean(user),
-      fallbackName: t("Fallback.pinner"),
-    }),
-    fetchJoinMePosts(supabase, t("Fallback.pinner")),
-  ]);
+  const [{ pins, error }, { posts: joinMePosts }, connectionsResult] =
+    await Promise.all([
+      fetchPins(supabase, {
+        isSignedIn: Boolean(user),
+        fallbackName: t("Fallback.pinner"),
+      }),
+      fetchJoinMePosts(supabase, t("Fallback.pinner")),
+      user
+        ? fetchPinnerConnections(supabase, user.id)
+        : Promise.resolve({ rows: [], usedFallback: false }),
+    ]);
 
   if (error || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
     return (
@@ -57,6 +65,14 @@ export default async function HomePage({
   }
 
   const summary = summarizePins(pins, locale);
+  const initialConnections = user
+    ? getConnectionStatusMap(connectionsResult.rows, user.id)
+    : {};
+  const pinCountByUser: Record<string, number> = {};
+  for (const pin of pins) {
+    if (!pin.owner_id) continue;
+    pinCountByUser[pin.owner_id] = (pinCountByUser[pin.owner_id] ?? 0) + 1;
+  }
 
   return (
     <main className="mx-auto mb-gutter-xl flex w-full max-w-5xl flex-1 flex-col gap-gutter-lg px-gutter-md pb-section pt-gutter-md md:px-gutter-lg">
@@ -64,6 +80,9 @@ export default async function HomePage({
         pins={pins}
         joinMePosts={joinMePosts}
         initialIsSignedIn={Boolean(user)}
+        initialCurrentUserId={user?.id ?? null}
+        initialConnections={initialConnections}
+        pinCountByUser={pinCountByUser}
         initialTab={initialTab}
         initialLayer={initialLayer}
         initialQuery={initialQuery}

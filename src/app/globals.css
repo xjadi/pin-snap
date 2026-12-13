@@ -479,3 +479,55 @@ dialog::backdrop {
   background-color: rgba(20, 16, 12, 0.52);
   backdrop-filter: blur(2px);
 }
+
+/* Online indicator dot for active Pinners */
+.online-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: #2e7d32;
+  box-shadow: 0 0 0 2px rgba(46, 125, 50, 0.22);
+}
+
+.dark .online-dot {
+  background-color: #4ea884;
+  box-shadow: 0 0 0 2px rgba(78, 168, 132, 0.28);
+}
+
+/* Traveler Rank Micro-Badges */
+.rank-badge-rookie {
+  background-color: #e8dec8;
+  border: 1px solid #2b2118;
+  color: #2b2118;
+}
+
+.dark .rank-badge-rookie {
+  background-color: #352b20;
+  border-color: #b3a494;
+  color: #f4eee1;
+}
+
+.rank-badge-explorer {
+  background-color: #e3e8ef;
+  border: 1px solid #1e3a5f;
+  color: #1e3a5f;
+}
+
+.dark .rank-badge-explorer {
+  background-color: #1e324d;
+  border-color: #6f94cc;
+  color: #dce8fa;
+}
+
+.rank-badge-nomad {
+  background-color: #9e2a1c;
+  border: 1px solid #7d1f14;
+  color: #f7f1e5;
+}
+
+.dark .rank-badge-nomad {
+  background-color: #c74736;
+  border-color: #e27868;
+  color: #faf6ee;
+}
