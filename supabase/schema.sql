@@ -429,6 +429,105 @@ create policy "pinner_connections_delete_participants"
   on public.pinner_connections for delete
   using (auth.uid() = requester_id or auth.uid() = recipient_id);
 
+-- =====================================================================
+-- Migration: Saved Pinner Notes (`public.saved_pins`)
+-- Lets signed-in travelers bookmark posts from other Pinners into
+-- Inbox → Save Notes and optionally pin them to their personal map.
+-- Safe to re-run.
+-- =====================================================================
+create table if not exists public.saved_pins (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade references public.profiles (id) on delete cascade,
+  pin_id uuid not null references public.pins (id) on delete cascade,
+  saved_to_map boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (user_id, pin_id)
+);
+
+create index if not exists saved_pins_user_created_idx
+  on public.saved_pins (user_id, created_at desc);
+
+alter table public.saved_pins enable row level security;
+
+drop policy if exists "saved_pins_select_owner" on public.saved_pins;
+create policy "saved_pins_select_owner"
+  on public.saved_pins for select
+  using (auth.uid() = user_id);
+
+drop policy if exists "saved_pins_insert_owner" on public.saved_pins;
+create policy "saved_pins_insert_owner"
+  on public.saved_pins for insert
+  with check (auth.uid() = user_id);
+
+drop policy if exists "saved_pins_update_owner" on public.saved_pins;
+create policy "saved_pins_update_owner"
+  on public.saved_pins for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+drop policy if exists "saved_pins_delete_owner" on public.saved_pins;
+create policy "saved_pins_delete_owner"
+  on public.saved_pins for delete
+  using (auth.uid() = user_id);
+
+-- =====================================================================
+-- Migration: Direct Messages (`public.direct_messages`)
+-- Powers Inbox All Mail, Replies, and Live Chat real-time messaging
+-- between travelers. Safe to re-run.
+-- =====================================================================
+create table if not exists public.direct_messages (
+  id uuid primary key default gen_random_uuid(),
+  sender_id uuid not null references auth.users (id) on delete cascade references public.profiles (id) on delete cascade,
+  recipient_id uuid not null references auth.users (id) on delete cascade references public.profiles (id) on delete cascade,
+  subject text not null default '',
+  body text not null,
+  channel text not null default 'live_chat' check (channel in ('mail', 'reply', 'live_chat')),
+  pin_id uuid references public.pins (id) on delete set null,
+  read_at timestamptz,
+  created_at timestamptz not null default now(),
+  check (sender_id <> recipient_id)
+);
+
+create index if not exists direct_messages_sender_created_idx
+  on public.direct_messages (sender_id, created_at desc);
+
+create index if not exists direct_messages_recipient_created_idx
+  on public.direct_messages (recipient_id, created_at desc);
+
+create index if not exists direct_messages_channel_created_idx
+  on public.direct_messages (channel, created_at desc);
+
+alter table public.direct_messages enable row level security;
+
+drop policy if exists "direct_messages_read_participants" on public.direct_messages;
+create policy "direct_messages_read_participants"
+  on public.direct_messages for select
+  using (auth.uid() = sender_id or auth.uid() = recipient_id);
+
+drop policy if exists "direct_messages_insert_sender" on public.direct_messages;
+create policy "direct_messages_insert_sender"
+  on public.direct_messages for insert
+  with check (auth.uid() = sender_id);
+
+drop policy if exists "direct_messages_update_participants" on public.direct_messages;
+create policy "direct_messages_update_participants"
+  on public.direct_messages for update
+  using (auth.uid() = sender_id or auth.uid() = recipient_id)
+  with check (auth.uid() = sender_id or auth.uid() = recipient_id);
+
+drop policy if exists "direct_messages_delete_sender" on public.direct_messages;
+create policy "direct_messages_delete_sender"
+  on public.direct_messages for delete
+  using (auth.uid() = sender_id);
+
+do $$
+begin
+  alter publication supabase_realtime add table public.direct_messages;
+exception when others then
+  null;
+end $$;
+
+
 
 
 

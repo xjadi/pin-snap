@@ -6,11 +6,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/components/AuthProvider";
 import { createClient } from "@/lib/supabase/client";
-import {
-  PushpinBrandIcon,
-  SearchIcon,
-  SettingsIcon,
-} from "@/components/FieldIcons";
+import { SearchIcon, SettingsIcon } from "@/components/FieldIcons";
 
 export function Navbar() {
   const t = useTranslations("Nav");
@@ -73,9 +69,12 @@ export function Navbar() {
           href="/"
           className="group flex shrink-0 items-center gap-gutter-sm rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-[4px] border border-outline bg-surface-card shadow-sm transition-transform duration-[120ms] group-hover:-rotate-6">
-            <PushpinBrandIcon className="h-5 w-5" />
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/pinsnap-logo.png"
+            alt="PinSnap logo"
+            className="h-9 w-9 shrink-0 -translate-y-0.5 object-contain transition-transform duration-[120ms] group-hover:-rotate-6"
+          />
           <div className="flex flex-col">
             <span className="font-headline text-title-lg leading-none text-on-surface">
               PinSnap

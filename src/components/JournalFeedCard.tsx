@@ -40,8 +40,11 @@ export function JournalFeedCard({
   connectionStatus = "none",
   isOwnPost = false,
   isRequestBusy = false,
+  isSaved,
+  isSaveBusy = false,
   onRequestPinner,
   onAcceptPinner,
+  onToggleSave,
   onClick,
 }: {
   pin: MapPin;
@@ -51,13 +54,17 @@ export function JournalFeedCard({
   connectionStatus?: PinnerConnectionStatus;
   isOwnPost?: boolean;
   isRequestBusy?: boolean;
+  isSaved?: boolean;
+  isSaveBusy?: boolean;
   onRequestPinner?: (ownerId: string, ownerName: string) => void;
   onAcceptPinner?: (ownerId: string, ownerName: string) => void;
+  onToggleSave?: (pin: MapPin) => void;
   onClick: () => void;
 }) {
   const t = useTranslations();
   const [liked, setLiked] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [localSaved, setLocalSaved] = useState(false);
+  const saved = typeof isSaved === "boolean" ? isSaved : localSaved;
 
   const location =
     [pin.city, pin.country].filter(Boolean).join(", ") ||
@@ -390,16 +397,23 @@ export function JournalFeedCard({
 
           <button
             type="button"
-            onClick={() => setSaved((v) => !v)}
+            disabled={isSaveBusy}
+            onClick={() => {
+              if (onToggleSave) {
+                onToggleSave(pin);
+              } else {
+                setLocalSaved((v) => !v);
+              }
+            }}
             aria-pressed={saved}
             aria-label={`Save postcard for ${pin.title || location}`}
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border-2 border-dashed transition-colors duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[2px] border-2 border-dashed transition-colors duration-[120ms] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
               saved
                 ? "border-primary bg-primary text-on-primary"
                 : "border-outline bg-surface-container text-primary hover:bg-surface-container-high"
             }`}
           >
-            <BookmarkIcon filled className="h-[16px] w-[16px]" />
+            <BookmarkIcon filled={saved} className="h-[16px] w-[16px]" />
           </button>
         </div>
       </footer>

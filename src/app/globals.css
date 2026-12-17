@@ -345,9 +345,23 @@ a.polaroid:hover {
 }
 
 /* Classic Terracotta & Navy Airmail / Par Avion border stripe */
-.airmail-stripe,
-.airmail-stripes {
+.airmail-stripe {
   height: 10px;
+  width: 100%;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--primary) 0px,
+    var(--primary) 11px,
+    var(--surface-card) 11px,
+    var(--surface-card) 19px,
+    var(--secondary) 19px,
+    var(--secondary) 30px,
+    var(--surface-card) 30px,
+    var(--surface-card) 38px
+  );
+}
+
+.airmail-stripes {
   width: 100%;
   background-image: repeating-linear-gradient(
     -45deg,
@@ -366,6 +380,8 @@ a.polaroid:hover {
 .journal-lined,
 .lined-textarea {
   background-color: var(--surface-container-low);
+  color: var(--on-surface);
+  background-attachment: local;
   background-image: repeating-linear-gradient(
     to bottom,
     transparent 0px,
@@ -374,6 +390,11 @@ a.polaroid:hover {
     var(--rule-line) 28px
   );
   line-height: 28px;
+}
+
+.dark .lined-textarea {
+  background-color: var(--surface-container-low);
+  color: var(--on-surface);
 }
 
 /* Open passport booklet center crease / spine shadow */

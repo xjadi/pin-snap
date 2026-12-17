@@ -619,3 +619,225 @@ export function TravelExploreIcon({
     </svg>
   );
 }
+
+export function DoneAllIcon({ className = "h-4 w-4", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M1.5 12.5 6 17l9-9" />
+      <path d="m11 16 1.5 1.5 9-9" />
+    </svg>
+  );
+}
+
+export function EditSquareIcon({ className = "h-4 w-4", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7" />
+      <path d="M18.375 3.625a2.121 2.121 0 1 1 3 3L12 16l-4 1 1-4 9.375-9.375Z" />
+    </svg>
+  );
+}
+
+export function SendIcon({ className = "h-4 w-4", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M3 20V4l19 8-19 8Z" />
+      <path d="M3 12h7" />
+    </svg>
+  );
+}
+
+export function ArrowBackIcon({ className = "h-4 w-4", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M19 12H5" />
+      <path d="m12 19-7-7 7-7" />
+    </svg>
+  );
+}
+
+export function ShareIcon({ className = "h-4 w-4", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <circle cx="18" cy="5" r="2.75" />
+      <circle cx="6" cy="12" r="2.75" />
+      <circle cx="18" cy="19" r="2.75" />
+      <path d="m8.5 10.7 7-4.1" />
+      <path d="m8.5 13.3 7 4.1" />
+    </svg>
+  );
+}
+
+export function ReplyIcon({ className = "h-4 w-4", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M9 14 4 9l5-5" />
+      <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+    </svg>
+  );
+}
+
+export function LockIcon({ className = "h-5 w-5", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <rect x="5" y="10" width="14" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 1 1 8 0v3" />
+      <circle cx="12" cy="15.5" r="1.25" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function SailingIcon({ className = "h-6 w-6", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M11 3v11H5l6-11Z" />
+      <path d="M11 5.5 18 14h-7" />
+      <path d="M3 17h18l-2 3.5a2 2 0 0 1-1.7 1H6.7a2 2 0 0 1-1.7-1L3 17Z" />
+    </svg>
+  );
+}
+
+export function LandscapeIcon({ className = "h-6 w-6", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M2 19 9.5 7l5 7.5 2.5-3.5L22 19H2Z" />
+      <path d="M6.8 11.3 9.5 13l2.2-1.9" />
+    </svg>
+  );
+}
+
+export function TempleIcon({ className = "h-6 w-6", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M12 2.5 9 6.5h6L12 2.5Z" />
+      <path d="M5.5 10.5 8 6.5h8l2.5 4H5.5Z" />
+      <path d="M3.5 14.5 6 10.5h12l2.5 4H3.5Z" />
+      <path d="M5 14.5V21h14v-6.5" />
+      <path d="M10 21v-4a2 2 0 0 1 4 0v4" />
+    </svg>
+  );
+}
+
+export function TransitIcon({ className = "h-6 w-6", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <rect x="5" y="3" width="14" height="14" rx="3" />
+      <path d="M5 11h14" />
+      <path d="M9 14h.01" />
+      <path d="M15 14h.01" />
+      <path d="m8 17-2 4" />
+      <path d="m16 17 2 4" />
+      <path d="M7.5 19.5h9" />
+    </svg>
+  );
+}

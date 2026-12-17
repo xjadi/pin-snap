@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -27,6 +27,12 @@ import {
   subscribeLocalPinnerConnections,
   type ConnectionMap,
 } from "@/lib/pinnerConnections";
+import {
+  EMPTY_SAVED_PIN_IDS,
+  readLocalSavedPinIds,
+  subscribeLocalSavedPins,
+  toggleSavedPinRecord,
+} from "@/lib/inboxData";
 import {
   countryFlag,
   filterPins,
@@ -61,6 +67,7 @@ export default function HomeMap({
   initialIsSignedIn = false,
   initialCurrentUserId = null,
   initialConnections = {},
+  initialSavedPinIds = [],
   pinCountByUser = {},
   initialTab = "explore",
   initialLayer = "all",
@@ -74,6 +81,7 @@ export default function HomeMap({
   initialIsSignedIn?: boolean;
   initialCurrentUserId?: string | null;
   initialConnections?: ConnectionMap;
+  initialSavedPinIds?: string[];
   pinCountByUser?: Record<string, number>;
   initialTab?: HomeTab;
   initialLayer?: MapLayer;
@@ -93,11 +101,23 @@ export default function HomeMap({
   const [connectionOverrides, setConnectionOverrides] =
     useState<ConnectionMap>(initialConnections);
   const [busyPeerIds, setBusyPeerIds] = useState<Record<string, boolean>>({});
+  const [savedPinOverrides, setSavedPinOverrides] = useState<
+    Record<string, boolean>
+  >({});
+  const [busySavePinIds, setBusySavePinIds] = useState<Record<string, boolean>>(
+    {},
+  );
 
   const localConnectionRows = useSyncExternalStore(
     subscribeLocalPinnerConnections,
     () => readLocalPinnerConnections(currentUserId),
     () => EMPTY_LOCAL_CONNECTIONS,
+  );
+
+  const localSavedPinIds = useSyncExternalStore(
+    subscribeLocalSavedPins,
+    () => readLocalSavedPinIds(currentUserId),
+    () => EMPTY_SAVED_PIN_IDS,
   );
 
   const connections = useMemo(
@@ -109,6 +129,18 @@ export default function HomeMap({
       ),
     [connectionOverrides, localConnectionRows, currentUserId],
   );
+
+  const savedPinIdSet = useMemo(() => {
+    const set = new Set<string>(initialSavedPinIds);
+    for (const id of localSavedPinIds) {
+      set.add(id);
+    }
+    for (const [id, isSaved] of Object.entries(savedPinOverrides)) {
+      if (isSaved) set.add(id);
+      else set.delete(id);
+    }
+    return set;
+  }, [initialSavedPinIds, localSavedPinIds, savedPinOverrides]);
 
   const [activeTab, setActiveTab] = useState<HomeTab>(initialTab);
   const [localPins, setLocalPins] = useState<MapPin[]>(pins);
@@ -143,6 +175,37 @@ export default function HomeMap({
     href?: string;
     linkLabel?: string;
   } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  function showToast(
+    next: {
+      message: string;
+      postId?: string;
+      href?: string;
+      linkLabel?: string;
+    } | null,
+    autoDismissMs = 4500,
+  ) {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(next);
+    if (next && autoDismissMs > 0) {
+      toastTimerRef.current = setTimeout(() => {
+        setToast(null);
+        toastTimerRef.current = null;
+      }, autoDismissMs);
+    }
+  }
 
   const fitNonceRef = useRef(0);
   const contentAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -312,18 +375,18 @@ export default function HomeMap({
             createdAt: res.connection?.created_at,
           },
         }));
-        setToast({
+        showToast({
           message: t("Pinners.requestSentToast", { name: ownerName }),
           href: "/pinners?tab=discover",
           linkLabel: t("Pinners.title"),
         });
       } else {
-        setToast({
+        showToast({
           message: res.error || t("Pinners.requestError"),
         });
       }
     } catch {
-      setToast({
+      showToast({
         message: t("Pinners.requestError"),
       });
     } finally {
@@ -363,24 +426,84 @@ export default function HomeMap({
             connectionId: existing?.connectionId ?? prev[ownerId]?.connectionId,
           },
         }));
-        setToast({
+        showToast({
           message: t("Pinners.addedConfirmation", { name: ownerName }),
           href: "/pinners",
           linkLabel: t("Pinners.tabMyPinners"),
         });
       } else {
-        setToast({
+        showToast({
           message: res.error || t("Pinners.requestError"),
         });
       }
     } catch {
-      setToast({
+      showToast({
         message: t("Pinners.requestError"),
       });
     } finally {
       setBusyPeerIds((prev) => {
         const next = { ...prev };
         delete next[ownerId];
+        return next;
+      });
+    }
+  }
+
+  async function handleToggleSavePin(pin: MapPin) {
+    if (!isSignedIn || !currentUserId) {
+      router.push("/login?next=/");
+      return;
+    }
+    if (!pin.id || busySavePinIds[pin.id]) {
+      return;
+    }
+
+    const previouslySaved = savedPinIdSet.has(pin.id);
+    const optimisticNext = !previouslySaved;
+
+    setBusySavePinIds((prev) => ({ ...prev, [pin.id]: true }));
+    setSavedPinOverrides((prev) => ({ ...prev, [pin.id]: optimisticNext }));
+
+    try {
+      const supabase = createClient();
+      const res = await toggleSavedPinRecord(supabase, currentUserId, pin.id);
+      if (res.error) {
+        setSavedPinOverrides((prev) => ({
+          ...prev,
+          [pin.id]: previouslySaved,
+        }));
+        showToast({
+          message: res.error,
+        });
+      } else {
+        setSavedPinOverrides((prev) => ({
+          ...prev,
+          [pin.id]: res.saved,
+        }));
+        showToast(
+          res.saved
+            ? {
+                message: t("Inbox.savedToInboxToast"),
+                href: "/inbox?tab=saved-notes",
+                linkLabel: t("Inbox.tabSavedNotes"),
+              }
+            : {
+                message: t("Inbox.removedFromSavedToast"),
+              },
+        );
+      }
+    } catch {
+      setSavedPinOverrides((prev) => ({
+        ...prev,
+        [pin.id]: previouslySaved,
+      }));
+      showToast({
+        message: t("Errors.couldNotSavePin"),
+      });
+    } finally {
+      setBusySavePinIds((prev) => {
+        const next = { ...prev };
+        delete next[pin.id];
         return next;
       });
     }
@@ -410,7 +533,7 @@ export default function HomeMap({
   function handleJoinMeCreated(created: JoinMePost) {
     setLocalJoinMe((prev) => [created, ...prev]);
     setShowJoinMeComposer(false);
-    setToast({
+    showToast({
       message: t("JoinMe.pinnedSuccessToast", { title: created.title }),
       postId: created.id,
     });
@@ -420,7 +543,7 @@ export default function HomeMap({
   function handleJoined(_reply: unknown, updatedPost: JoinMePost) {
     handleJoinMeUpdated(updatedPost);
     setJoinModal({ open: false, post: null, initialTab: "join" });
-    setToast({
+    showToast({
       message: t("JoinMe.joinRequestSent", {
         host: updatedPost.owner_display_name,
       }),
@@ -432,7 +555,7 @@ export default function HomeMap({
   function handleMeetupCreated(meetupPost: JoinMePost) {
     setLocalJoinMe((prev) => [meetupPost, ...prev]);
     setJoinModal({ open: false, post: null, initialTab: "meetup" });
-    setToast({
+    showToast({
       message: t("JoinMe.pinnedSuccessToast", { title: meetupPost.title }),
       postId: meetupPost.id,
     });
@@ -633,44 +756,6 @@ export default function HomeMap({
             </div>
           </div>
 
-          {/* Pin / Join Confirmation Banner */}
-          {toast && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mt-gutter-md flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-verde/45 bg-verde/12 px-4 py-2.5 text-verde"
-            >
-              <div className="flex flex-wrap items-center gap-2 text-xs font-bold sm:text-sm">
-                <span aria-hidden="true">✓</span>
-                <span>{toast.message}</span>
-                {toast.postId && (
-                  <Link
-                    href={`/join-me/${toast.postId}`}
-                    className="font-typewriter underline hover:opacity-80"
-                  >
-                    {t("JoinMe.openGroupChat")} →
-                  </Link>
-                )}
-                {!toast.postId && toast.href && toast.linkLabel && (
-                  <Link
-                    href={toast.href}
-                    className="font-typewriter underline hover:opacity-80"
-                  >
-                    {toast.linkLabel} →
-                  </Link>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setToast(null)}
-                aria-label={t("JoinMe.cancel")}
-                className="font-typewriter rounded px-2 py-0.5 text-xs font-bold hover:bg-verde/15"
-              >
-                ✕
-              </button>
-            </div>
-          )}
-
           {/* Active Search Query Notice */}
           {initialQuery && (
             <div className="mt-gutter-md flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-dashed border-outline bg-surface-container-low px-3.5 py-2 text-xs">
@@ -776,8 +861,11 @@ export default function HomeMap({
                           currentUserId && p.owner_id === currentUserId,
                         )}
                         isRequestBusy={Boolean(busyPeerIds[p.owner_id])}
+                        isSaved={savedPinIdSet.has(p.id)}
+                        isSaveBusy={Boolean(busySavePinIds[p.id])}
                         onRequestPinner={handleRequestPinner}
                         onAcceptPinner={handleAcceptPinner}
+                        onToggleSave={handleToggleSavePin}
                         onClick={() => setActive(p)}
                       />
                     ))}
@@ -1226,8 +1314,11 @@ export default function HomeMap({
                                 currentUserId && p.owner_id === currentUserId,
                               )}
                               isRequestBusy={Boolean(busyPeerIds[p.owner_id])}
+                              isSaved={savedPinIdSet.has(p.id)}
+                              isSaveBusy={Boolean(busySavePinIds[p.id])}
                               onRequestPinner={handleRequestPinner}
                               onAcceptPinner={handleAcceptPinner}
+                              onToggleSave={handleToggleSavePin}
                               onClick={() => setActive(p)}
                             />
                           ))}
@@ -1553,6 +1644,43 @@ export default function HomeMap({
           </div>
         </div>
       </div>
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-[8px] border border-verde/55 bg-surface-card px-4 py-2.5 text-verde shadow-lg"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold sm:text-sm">
+            <span aria-hidden="true">✓</span>
+            <span>{toast.message}</span>
+            {toast.postId && (
+              <Link
+                href={`/join-me/${toast.postId}`}
+                className="font-typewriter underline hover:opacity-80"
+              >
+                {t("JoinMe.openGroupChat")} →
+              </Link>
+            )}
+            {!toast.postId && toast.href && toast.linkLabel && (
+              <Link
+                href={toast.href}
+                className="font-typewriter underline hover:opacity-80"
+              >
+                {toast.linkLabel} →
+              </Link>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => showToast(null)}
+            aria-label={t("JoinMe.cancel")}
+            className="font-typewriter rounded px-2 py-0.5 text-xs font-bold hover:bg-verde/15"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {active && (
         <PinDetailModal

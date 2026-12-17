@@ -7,6 +7,7 @@ import {
   fetchPinnerConnections,
   getConnectionStatusMap,
 } from "@/lib/pinnerConnections";
+import { fetchSavedPinIds } from "@/lib/inboxData";
 import HomeMap, { type HomeTab, type MapLayer } from "@/app/HomeMap";
 
 export const dynamic = "force-dynamic";
@@ -44,17 +45,24 @@ export default async function HomePage({
     data: { user },
   } = await supabase.auth.getUser();
 
-  const [{ pins, error }, { posts: joinMePosts }, connectionsResult] =
-    await Promise.all([
-      fetchPins(supabase, {
-        isSignedIn: Boolean(user),
-        fallbackName: t("Fallback.pinner"),
-      }),
-      fetchJoinMePosts(supabase, t("Fallback.pinner")),
-      user
-        ? fetchPinnerConnections(supabase, user.id)
-        : Promise.resolve({ rows: [], usedFallback: false }),
-    ]);
+  const [
+    { pins, error },
+    { posts: joinMePosts },
+    connectionsResult,
+    savedPinsResult,
+  ] = await Promise.all([
+    fetchPins(supabase, {
+      isSignedIn: Boolean(user),
+      fallbackName: t("Fallback.pinner"),
+    }),
+    fetchJoinMePosts(supabase, t("Fallback.pinner")),
+    user
+      ? fetchPinnerConnections(supabase, user.id)
+      : Promise.resolve({ rows: [], usedFallback: false }),
+    user
+      ? fetchSavedPinIds(supabase, user.id)
+      : Promise.resolve({ pinIds: [], usedFallback: false }),
+  ]);
 
   if (error || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
     return (
@@ -82,6 +90,7 @@ export default async function HomePage({
         initialIsSignedIn={Boolean(user)}
         initialCurrentUserId={user?.id ?? null}
         initialConnections={initialConnections}
+        initialSavedPinIds={savedPinsResult.pinIds}
         pinCountByUser={pinCountByUser}
         initialTab={initialTab}
         initialLayer={initialLayer}

@@ -150,6 +150,7 @@ export default function PinnersDirectory({
   initialCountry?: string;
 }) {
   const t = useTranslations("Pinners");
+  const tInbox = useTranslations("Inbox");
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const currentUserId = initialData.currentUserId;
@@ -960,15 +961,15 @@ export default function PinnersDirectory({
                     {activeTab === "connected" ? (
                       <div className="flex shrink-0 items-center gap-1.5">
                         <Link
-                          href={`/users/${pinner.id}`}
-                          title={t("viewPassport")}
-                          aria-label={t("viewPassport")}
+                          href={`/inbox?tab=live-chat&pinner=${pinner.id}`}
+                          title={tInbox("openLiveChatWith")}
+                          aria-label={tInbox("openLiveChatWith")}
                           className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-outline bg-surface-container-low text-on-surface transition-colors hover:border-secondary hover:bg-surface-container hover:text-secondary"
                         >
                           <ChatIcon className="h-[18px] w-[18px]" />
                         </Link>
                         <Link
-                          href="/inbox"
+                          href={`/inbox?tab=all&compose=${pinner.id}`}
                           title={t("openInbox")}
                           aria-label={t("openInbox")}
                           className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-outline bg-surface-container-low text-on-surface transition-colors hover:border-primary hover:bg-surface-container hover:text-primary"

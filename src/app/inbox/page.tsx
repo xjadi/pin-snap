@@ -1,24 +1,23 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getLocale, getTranslations } from "next-intl/server";
-import { fetchPins } from "@/lib/pinQueries";
 import { fetchJoinMePosts } from "@/lib/joinMeQueries";
 import { computePassportStamps } from "@/lib/stamps";
-import InboxView, { type InboxMessage } from "@/app/inbox/InboxView";
+import { fetchInboxPayload, normalizeInboxTab } from "@/lib/inboxData";
+import { MailNavIcon } from "@/components/FieldIcons";
+import InboxView from "@/app/inbox/InboxView";
 
 export const dynamic = "force-dynamic";
 
 export default async function InboxPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ tab?: string }>;
+  searchParams?: Promise<{ tab?: string; pinner?: string; compose?: string }>;
 }) {
   const sp = searchParams ? await searchParams : undefined;
-  const rawTab = sp?.tab;
-  const initialTab =
-    rawTab === "replies" || rawTab === "join-me" || rawTab === "stamps"
-      ? rawTab
-      : "all";
+  const initialTab = normalizeInboxTab(sp?.tab);
+  const initialPeerId = sp?.pinner?.trim() || undefined;
+  const initialComposeRecipientId = sp?.compose?.trim() || undefined;
 
   const t = await getTranslations();
   const locale = await getLocale();
@@ -29,109 +28,70 @@ export default async function InboxPage({
 
   if (!user) {
     return (
-      <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="archival-sheet overflow-hidden text-center">
-          <div className="airmail-stripe" />
-          <div className="p-10">
-            <div className="text-4xl">✉️</div>
-            <h1 className="font-display mt-3 text-2xl font-bold text-ink">
+      <main className="mx-auto mb-gutter-xl flex w-full max-w-5xl flex-1 flex-col px-gutter-md pb-section pt-gutter-lg md:px-gutter-lg">
+        <section className="relative overflow-hidden rounded-[8px] border border-outline bg-surface-card text-center shadow-xl">
+          <div className="airmail-stripes h-2.5 w-full" />
+          <div className="flex flex-col items-center px-gutter-lg py-section">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-primary/70 bg-surface-container-low text-primary">
+              <MailNavIcon className="h-7 w-7" filled />
+            </div>
+            <h1 className="mt-gutter-md font-display text-headline-md uppercase tracking-tight text-on-surface">
               {t("Inbox.title")}
             </h1>
-            <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
+            <p className="mt-gutter-sm max-w-md font-body text-body-md text-on-surface-variant">
               {t("Inbox.signInPrompt")}
             </p>
             <Link
               href="/login?next=/inbox"
-              className="font-typewriter mt-5 inline-flex rounded-lg bg-magenta px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white"
+              className="mt-gutter-lg inline-flex items-center justify-center rounded-[6px] bg-primary px-gutter-lg py-gutter-sm font-label text-label-lg uppercase tracking-wider text-on-primary shadow-[0_3px_0_#680200] transition-opacity hover:opacity-95"
             >
               {t("Nav.logIn")}
             </Link>
           </div>
-        </div>
+        </section>
       </main>
     );
   }
 
-  const [{ pins }, { posts: allJoinMe }] = await Promise.all([
-    fetchPins(supabase, {
-      userId: user.id,
-      isSignedIn: true,
-      fallbackName: t("Fallback.pinner"),
-    }),
+  const [payload, { posts: allJoinMe }, profileRes] = await Promise.all([
+    fetchInboxPayload(supabase, user.id, t("Fallback.pinner"), locale),
     fetchJoinMePosts(supabase, t("Fallback.pinner")),
+    supabase
+      .from("profiles")
+      .select("display_name, avatar_url")
+      .eq("id", user.id)
+      .maybeSingle(),
   ]);
 
+  const userPins = payload.allPublicPins.filter((p) => p.owner_id === user.id);
   const userJoinMe = allJoinMe.filter((p) => p.owner_id === user.id);
-  const stamps = computePassportStamps(pins, userJoinMe);
+  const stamps = computePassportStamps(userPins, userJoinMe);
 
-  // Fetch recent replies on Join Me posts so the Inbox displays real dispatches.
-  const postMap = new Map(allJoinMe.map((p) => [p.id, p]));
-  const messages: InboxMessage[] = [];
-
-  const repliesRes = await supabase
-    .from("join_me_replies")
-    .select(
-      "id, post_id, user_id, body, intent, created_at, profiles!inner ( display_name, avatar_url )",
-    )
-    .order("created_at", { ascending: false })
-    .limit(25);
-
-  if (!repliesRes.error && repliesRes.data) {
-    for (const r of repliesRes.data) {
-      const post = postMap.get(r.post_id);
-      if (!post) continue;
-      const prof = (
-        r as unknown as {
-          profiles: { display_name: string; avatar_url: string } | null;
-        }
-      ).profiles;
-      messages.push({
-        id: `reply-${r.id}`,
-        kind: "reply",
-        senderName: prof?.display_name ?? t("Fallback.pinner"),
-        senderAvatar: prof?.avatar_url ?? "",
-        title: post.title,
-        body: r.body,
-        createdAt: r.created_at,
-        postId: post.id,
-        city: post.city,
-        country: post.country,
-        lat: post.lat,
-        lng: post.lng,
-        intent: r.intent === "join" ? "join" : "reply",
-      });
-    }
-  }
-
-  // Add open Join Me dispatches from fellow members
-  for (const post of allJoinMe.filter((p) => p.status === "open").slice(0, 8)) {
-    messages.push({
-      id: `joinme-${post.id}`,
-      kind: "join-me",
-      senderName: post.owner_display_name,
-      senderAvatar: post.owner_avatar_url,
-      title: `${post.city}: ${post.title}`,
-      body:
-        post.details ||
-        `${post.city}${post.country ? `, ${post.country}` : ""} (${post.start_date})`,
-      createdAt: post.created_at,
-      postId: post.id,
-      city: post.city,
-      country: post.country,
-      lat: post.lat,
-      lng: post.lng,
-    });
-  }
-
-  // Sort newest first
-  messages.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const metaName =
+    typeof user.user_metadata?.display_name === "string"
+      ? user.user_metadata.display_name
+      : "";
+  const currentUserName =
+    profileRes.data?.display_name?.trim() ||
+    metaName.trim() ||
+    user.email?.split("@")[0] ||
+    t("Fallback.pinner");
+  const currentUserAvatar = profileRes.data?.avatar_url?.trim() || "";
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
+    <main className="mx-auto mb-gutter-xl flex w-full max-w-5xl flex-1 flex-col px-gutter-md pb-section pt-gutter-lg md:px-gutter-lg">
       <InboxView
-        messages={messages}
+        currentUserId={payload.currentUserId}
+        currentUserName={currentUserName}
+        currentUserAvatar={currentUserAvatar}
+        initialDispatches={payload.dispatches}
+        initialSavedNotes={payload.savedNotes}
+        initialChatPeers={payload.chatPeers}
+        allPublicPins={payload.allPublicPins}
         stamps={stamps}
         initialTab={initialTab}
+        initialPeerId={initialPeerId}
+        initialComposeRecipientId={initialComposeRecipientId}
         locale={locale}
       />
     </main>

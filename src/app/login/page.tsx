@@ -22,8 +22,16 @@ export default async function LoginPage({
         <div className="airmail-stripe" />
         <div className="p-7 sm:p-8">
           <div className="mb-6 flex items-start justify-between gap-3 border-b border-dashed border-border pb-4">
-            <div>
-              <span className="luggage-tag mb-2">AIRMAIL DISPATCH</span>
+            <div className="min-w-0">
+              <div className="mb-2 flex items-center gap-2.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/pinsnap-logo.png"
+                  alt="PinSnap logo"
+                  className="h-9 w-9 shrink-0 object-contain"
+                />
+                <span className="luggage-tag">AIRMAIL DISPATCH</span>
+              </div>
               <h1 className="font-display mt-2 text-2xl font-bold tracking-tight">
                 {t("title")}
               </h1>

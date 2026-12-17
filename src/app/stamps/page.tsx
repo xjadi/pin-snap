@@ -6,6 +6,7 @@ import { fetchPins } from "@/lib/pinQueries";
 import { fetchJoinMePosts } from "@/lib/joinMeQueries";
 import { computePassportStamps } from "@/lib/stamps";
 import { StampsGrid } from "@/components/StampsGrid";
+import { ArrowBackIcon } from "@/components/FieldIcons";
 
 export const dynamic = "force-dynamic";
 
@@ -33,73 +34,95 @@ export default async function StampsPage() {
   const earnedCount = stamps.filter((s) => s.unlocked).length;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6 sm:py-8">
-      <div className="archival-sheet relative overflow-visible">
-        <div className="font-typewriter absolute -top-3.5 left-5 z-20 -rotate-1 rounded-xs border border-border bg-surface-2 px-3 py-1 text-[11px] font-bold text-ink-muted shadow-xs">
-          · {t("Stamps.tape")}
+    <main className="mx-auto mb-gutter-xl flex w-full max-w-5xl flex-1 flex-col px-gutter-md pb-section pt-gutter-lg md:px-gutter-lg">
+      <section className="relative overflow-visible rounded-[8px] border border-outline bg-surface-card shadow-xl">
+        {/* Top Airmail Border */}
+        <div className="airmail-stripes h-2.5 w-full rounded-t-[8px]" />
+
+        {/* Pinned Top Paper Note */}
+        <div className="relative z-20 mx-gutter-md mt-gutter-md inline-block -rotate-2 border border-outline bg-surface-container-low px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant shadow-md md:absolute md:-top-3 md:left-6 md:mx-0 md:mt-0">
+          • {t("Stamps.tape")}
         </div>
 
-        <div className="overflow-hidden rounded-xl">
-          <div className="airmail-stripe" />
+        <div className="flex flex-col gap-gutter-lg p-gutter-lg md:p-gutter-xl">
+          {/* Back Link & Tilted Stamp Row */}
+          <div className="flex flex-wrap items-center justify-between gap-gutter-md pt-gutter-xs">
+            <Link
+              href="/inbox"
+              className="inline-flex items-center gap-gutter-xs font-label text-label-md uppercase tracking-wider text-on-surface-variant transition-colors hover:text-primary"
+            >
+              <ArrowBackIcon className="h-4 w-4" />
+              {t("Inbox.backToInbox")}
+            </Link>
 
-          <div className="p-5 sm:p-8">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <Link
-                  href="/inbox"
-                  className="font-typewriter text-xs font-bold uppercase tracking-wider text-ink-muted hover:text-ink hover:underline"
-                >
-                  {t("Stamps.backToInbox")}
-                </Link>
-                <h1 className="font-display mt-2 text-2xl font-bold uppercase tracking-tight text-ink sm:text-3xl">
-                  {t("Stamps.title")}
-                </h1>
-                <p className="mt-1 text-sm text-ink-muted">
-                  {t("Stamps.subtitle")}
-                </p>
+            <div className="rotate-2 rounded-[2px] border-2 border-primary/80 bg-surface-card px-gutter-sm py-gutter-xs">
+              <div className="border border-primary/50 px-gutter-sm py-0.5 font-label text-label-sm uppercase tracking-widest text-primary">
+                {t("Stamps.stamp")}
               </div>
-
-              <div className="flex flex-col items-end gap-2">
-                <span className="rubber-stamp rotate-1 text-[10px] text-magenta">
-                  {t("Stamps.stamp")}
-                </span>
-                <span className="font-typewriter rounded-full bg-kraft px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-ink">
-                  • {t("Stamps.collected", { earned: earnedCount, total: stamps.length })}
-                </span>
-              </div>
-            </div>
-
-            {/* Folder tabs matching passport-stamp.png */}
-            <div className="mt-6 flex flex-wrap items-end gap-1.5 border-b border-border">
-              <Link
-                href="/inbox?tab=all"
-                className="-mb-px rounded-t-lg border border-transparent bg-surface-2/90 px-4 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
-              >
-                {t("Inbox.tabAll")}
-              </Link>
-              <Link
-                href="/inbox?tab=replies"
-                className="-mb-px rounded-t-lg border border-transparent bg-surface-2/90 px-4 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
-              >
-                {t("Inbox.tabReplies")}
-              </Link>
-              <Link
-                href="/inbox?tab=join-me"
-                className="-mb-px rounded-t-lg border border-transparent bg-surface-2/90 px-4 py-2 text-xs font-semibold text-ink-muted hover:text-ink"
-              >
-                {t("Inbox.tabJoinMe")}
-              </Link>
-              <span className="-mb-px rounded-t-lg border border-border border-b-surface bg-surface px-4 py-2 text-xs font-semibold text-ink">
-                {t("Inbox.tabStamps")}
-              </span>
-            </div>
-
-            <div className="pt-6">
-              <StampsGrid stamps={stamps} locale={locale} />
             </div>
           </div>
+
+          {/* Title & Collected Pill */}
+          <div className="flex flex-wrap items-end justify-between gap-gutter-md">
+            <div>
+              <h1 className="font-display text-display-lg-mobile uppercase tracking-tight text-on-surface md:text-headline-lg">
+                {t("Stamps.title")}
+              </h1>
+              <p className="mt-1 font-body text-body-md text-on-surface-variant">
+                {t("Stamps.subtitle")}
+              </p>
+            </div>
+
+            <span className="inline-flex items-center gap-gutter-sm rounded-full border border-outline bg-accent-badge px-gutter-md py-gutter-xs font-label text-label-md uppercase tracking-wider text-on-accent-badge">
+              <span className="h-2 w-2 rounded-full bg-primary" aria-hidden />
+              {t("Stamps.collected", {
+                earned: earnedCount,
+                total: stamps.length,
+              })}
+            </span>
+          </div>
+
+          {/* 5 Manila Folder Tabs */}
+          <nav
+            aria-label="Inbox sections"
+            className="flex items-end gap-gutter-xs overflow-x-auto border-b border-outline pt-gutter-xs"
+          >
+            <Link
+              href="/inbox?tab=all"
+              className="-mb-px whitespace-nowrap rounded-t-[6px] border border-outline bg-surface-container px-gutter-md py-gutter-sm font-title text-title-sm text-on-surface transition-colors hover:bg-surface-container-high"
+            >
+              {t("Inbox.tabAll")}
+            </Link>
+            <Link
+              href="/inbox?tab=replies"
+              className="-mb-px whitespace-nowrap rounded-t-[6px] border border-outline bg-surface-container px-gutter-md py-gutter-sm font-title text-title-sm text-on-surface transition-colors hover:bg-surface-container-high"
+            >
+              {t("Inbox.tabReplies")}
+            </Link>
+            <Link
+              href="/inbox?tab=saved-notes"
+              className="-mb-px whitespace-nowrap rounded-t-[6px] border border-outline bg-surface-container px-gutter-md py-gutter-sm font-title text-title-sm text-on-surface transition-colors hover:bg-surface-container-high"
+            >
+              {t("Inbox.tabSavedNotes")}
+            </Link>
+            <span
+              aria-current="page"
+              className="-mb-px whitespace-nowrap rounded-t-[6px] border border-b-0 border-outline bg-surface-card px-gutter-md py-gutter-sm font-title text-title-sm text-on-surface"
+            >
+              {t("Inbox.tabStamps")}
+            </span>
+            <Link
+              href="/inbox?tab=live-chat"
+              className="-mb-px whitespace-nowrap rounded-t-[6px] border border-outline bg-surface-container px-gutter-md py-gutter-sm font-title text-title-sm text-on-surface transition-colors hover:bg-surface-container-high"
+            >
+              {t("Inbox.tabLiveChat")}
+            </Link>
+          </nav>
+
+          {/* Stamps Grid */}
+          <StampsGrid stamps={stamps} locale={locale} />
         </div>
-      </div>
+      </section>
     </main>
   );
 }

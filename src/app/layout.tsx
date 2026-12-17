@@ -46,6 +46,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: `${t("name")} - Field Journal | Home`,
     description: t("tagline"),
+    icons: {
+      icon: "/images/pinsnap-logo.png",
+      apple: "/images/pinsnap-logo.png",
+    },
   };
 }
 
