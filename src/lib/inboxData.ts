@@ -40,6 +40,19 @@ export type InboxDispatchKind =
   | "stamp"
   | "live_chat";
 
+export interface InboxThreadMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  senderAvatar: string;
+  senderInitials: string;
+  isMine: boolean;
+  body: string;
+  createdAt: string;
+  isUnread: boolean;
+  dbMessageId?: string;
+}
+
 export interface InboxDispatchItem {
   id: string;
   category: InboxDispatchCategory;
@@ -61,6 +74,18 @@ export interface InboxDispatchItem {
   pinId?: string;
   peerId?: string;
   dbMessageId?: string;
+  threadKey?: string;
+  peerName?: string;
+  peerAvatar?: string;
+  peerInitials?: string;
+  latestSenderId?: string;
+  threadMessages?: InboxThreadMessage[];
+}
+
+export interface InboxPeerSummary {
+  displayName: string;
+  avatarUrl: string;
+  initials: string;
 }
 
 export interface SavedPinnerNote {
@@ -180,6 +205,216 @@ export function buildSavedNoteFromPin(
     pin,
     regionStamp: buildRegionStamp(pin.city, pin.country),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Thread Grouping Helpers (Original Mail + Chronological Reply Tail)
+// ---------------------------------------------------------------------------
+
+export function normalizeThreadSubject(subject: string): string {
+  return subject
+    .trim()
+    .replace(/^(?:(?:re|fwd|fw)\s*:\s*)+/i, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+export function getDispatchThreadKey(
+  item: Pick<
+    InboxDispatchItem,
+    "id" | "kind" | "peerId" | "pinId" | "postId" | "subject"
+  >,
+): string {
+  if (item.kind === "direct_mail" || item.kind === "direct_reply") {
+    if (item.peerId) {
+      if (item.pinId) {
+        return `dm-thread:${item.peerId}:pin:${item.pinId}`;
+      }
+      return `dm-thread:${item.peerId}:subj:${normalizeThreadSubject(item.subject)}`;
+    }
+  }
+  if (item.kind === "join_me_reply" && item.postId) {
+    return `joinme-thread:${item.postId}`;
+  }
+  return item.id;
+}
+
+function dedupeThreadMessageKey(msg: InboxThreadMessage): string {
+  if (msg.dbMessageId) return `db:${msg.dbMessageId}`;
+  return `id:${msg.id.replace(/^dm-/, "")}`;
+}
+
+export function groupDispatchesIntoThreads(
+  items: readonly InboxDispatchItem[],
+  currentUserId: string,
+  peerLookup?: ReadonlyMap<string, InboxPeerSummary>,
+): InboxDispatchItem[] {
+  const groups = new Map<string, InboxDispatchItem[]>();
+
+  for (const item of items) {
+    const key = item.threadKey || getDispatchThreadKey(item);
+    const list = groups.get(key);
+    if (list) {
+      list.push(item);
+    } else {
+      groups.set(key, [item]);
+    }
+  }
+
+  const result: InboxDispatchItem[] = [];
+
+  for (const [threadKey, groupItems] of groups.entries()) {
+    const isDmThread = groupItems.some(
+      (i) => i.kind === "direct_mail" || i.kind === "direct_reply",
+    );
+    const isJoinMeThread = groupItems.some((i) => i.kind === "join_me_reply");
+
+    // Non-threaded dispatches (saved_note, stamp, live_chat) pass through cleanly
+    if (!isDmThread && !isJoinMeThread) {
+      const single = groupItems[0];
+      result.push({
+        ...single,
+        threadKey,
+        latestSenderId: single.latestSenderId ?? single.senderId,
+      });
+      continue;
+    }
+
+    // Flatten any pre-grouped threadMessages and deduplicate idempotently
+    const messageByKey = new Map<string, InboxThreadMessage>();
+    for (const item of groupItems) {
+      const extracted: InboxThreadMessage[] =
+        item.threadMessages && item.threadMessages.length > 0
+          ? item.threadMessages
+          : [
+              {
+                id: item.dbMessageId || item.id,
+                senderId: item.senderId,
+                senderName: item.senderName,
+                senderAvatar: item.senderAvatar,
+                senderInitials: item.senderInitials,
+                isMine: item.senderId === currentUserId,
+                body: item.body,
+                createdAt: item.createdAt,
+                isUnread: item.isUnread,
+                dbMessageId: item.dbMessageId,
+              },
+            ];
+
+      for (const msg of extracted) {
+        const msgKey = dedupeThreadMessageKey(msg);
+        const existing = messageByKey.get(msgKey);
+        if (!existing) {
+          messageByKey.set(msgKey, {
+            ...msg,
+            isMine: msg.senderId === currentUserId,
+          });
+        } else {
+          // Prefer read state if either copy has been marked read, and fill missing avatar/id
+          messageByKey.set(msgKey, {
+            ...existing,
+            senderAvatar: existing.senderAvatar || msg.senderAvatar,
+            dbMessageId: existing.dbMessageId || msg.dbMessageId,
+            isUnread: existing.isUnread && msg.isUnread,
+          });
+        }
+      }
+    }
+
+    // Chronological order: oldest (original mail) first -> newest reply at the tail
+    const threadMessages = Array.from(messageByKey.values()).sort((a, b) => {
+      const cmp = a.createdAt.localeCompare(b.createdAt);
+      if (cmp !== 0) return cmp;
+      return a.id.localeCompare(b.id);
+    });
+
+    const firstMsg = threadMessages[0];
+    const lastMsg = threadMessages[threadMessages.length - 1];
+
+    // Sort source items oldest-first so we pick original subject & richest metadata
+    const chronologicalItems = [...groupItems].sort((a, b) =>
+      a.createdAt.localeCompare(b.createdAt),
+    );
+    const firstItem = chronologicalItems[0];
+
+    const peerId = groupItems.find((i) => i.peerId)?.peerId;
+    const pinId = groupItems.find((i) => i.pinId)?.pinId;
+    const postId = groupItems.find((i) => i.postId)?.postId;
+    const photoUrl = groupItems.find((i) => i.photoUrl)?.photoUrl;
+    const coords = groupItems.find((i) => i.coords)?.coords;
+    const place = groupItems.find((i) => i.place)?.place;
+    const stampLabel =
+      groupItems.find((i) => i.stampLabel)?.stampLabel ?? firstItem.stampLabel;
+    const subject =
+      chronologicalItems.find((i) => i.subject.trim().length > 0)?.subject ??
+      firstItem.subject;
+
+    // Resolve counterpart display metadata so replying NEVER overwrites the envelope sender with yourself
+    const peerFromLookup = peerId ? peerLookup?.get(peerId) : undefined;
+    const itemWithPeer = groupItems.find((i) => i.peerName);
+    const counterpartMsg = threadMessages.find((m) => !m.isMine);
+
+    let resolvedPeerName =
+      peerFromLookup?.displayName ||
+      itemWithPeer?.peerName ||
+      counterpartMsg?.senderName ||
+      firstMsg.senderName;
+    let resolvedPeerAvatar =
+      peerFromLookup?.avatarUrl ||
+      itemWithPeer?.peerAvatar ||
+      counterpartMsg?.senderAvatar ||
+      firstMsg.senderAvatar;
+    let resolvedPeerInitials =
+      peerFromLookup?.initials ||
+      itemWithPeer?.peerInitials ||
+      counterpartMsg?.senderInitials ||
+      getSenderInitials(resolvedPeerName);
+
+    if (!isDmThread && counterpartMsg) {
+      resolvedPeerName = counterpartMsg.senderName;
+      resolvedPeerAvatar = counterpartMsg.senderAvatar;
+      resolvedPeerInitials = counterpartMsg.senderInitials;
+    }
+
+    const kind: InboxDispatchKind = isDmThread
+      ? groupItems.some((i) => i.kind === "direct_mail")
+        ? "direct_mail"
+        : "direct_reply"
+      : "join_me_reply";
+
+    result.push({
+      id: threadKey,
+      threadKey,
+      category: "replies",
+      kind,
+      senderId: isDmThread ? (peerId ?? firstMsg.senderId) : firstMsg.senderId,
+      senderName: resolvedPeerName,
+      senderAvatar: resolvedPeerAvatar,
+      senderInitials: resolvedPeerInitials,
+      peerName: resolvedPeerName,
+      peerAvatar: resolvedPeerAvatar,
+      peerInitials: resolvedPeerInitials,
+      subject,
+      preview: lastMsg.body.slice(0, 110),
+      body: firstMsg.body,
+      createdAt: lastMsg.createdAt,
+      latestSenderId: lastMsg.senderId,
+      isUnread: threadMessages.some((m) => !m.isMine && m.isUnread),
+      stampLabel,
+      photoUrl,
+      coords,
+      place,
+      postId,
+      pinId,
+      peerId,
+      dbMessageId: lastMsg.dbMessageId,
+      threadMessages,
+    });
+  }
+
+  result.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -964,6 +1199,10 @@ export async function fetchInboxPayload(
     const senderAvatar = senderProfile
       ? resolvePassportAvatar(senderProfile.avatar_url, senderProfile.gender)
       : "";
+    const peerName = peerProfile?.display_name || fallbackName;
+    const peerAvatar = peerProfile
+      ? resolvePassportAvatar(peerProfile.avatar_url, peerProfile.gender)
+      : "";
     const attachedPin = dm.pin_id ? pinById.get(dm.pin_id) : undefined;
     const place = attachedPin
       ? [attachedPin.city, attachedPin.country].filter(Boolean).join(", ")
@@ -981,13 +1220,16 @@ export async function fetchInboxPayload(
       senderName,
       senderAvatar,
       senderInitials: getSenderInitials(senderName),
+      peerName,
+      peerAvatar,
+      peerInitials: getSenderInitials(peerName),
       subject:
         dm.subject ||
         (attachedPin?.title
           ? `Re: ${attachedPin.title}`
           : locale === "th"
-            ? `จดหมายจาก ${senderName}`
-            : `Dispatch from ${senderName}`),
+            ? `จดหมายจาก ${peerName}`
+            : `Dispatch with ${peerName}`),
       preview: dm.body.slice(0, 110),
       body: dm.body,
       createdAt: dm.created_at,
@@ -1119,11 +1361,25 @@ export async function fetchInboxPayload(
     });
   }
 
-  dispatches.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const peerLookup = new Map<string, InboxPeerSummary>();
+  for (const profile of profiles) {
+    const displayName = profile.display_name || fallbackName;
+    peerLookup.set(profile.id, {
+      displayName,
+      avatarUrl: resolvePassportAvatar(profile.avatar_url, profile.gender),
+      initials: getSenderInitials(displayName),
+    });
+  }
+
+  const threadedDispatches = groupDispatchesIntoThreads(
+    dispatches,
+    currentUserId,
+    peerLookup,
+  );
 
   return {
     currentUserId,
-    dispatches,
+    dispatches: threadedDispatches,
     savedNotes,
     chatPeers,
     savedPinIds,

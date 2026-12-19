@@ -473,6 +473,11 @@
     "emptyChatMessages": "No messages yet. Say hello and swap trail tips!",
     "emptyChatPeers": "No pinners match your filter.",
     "emptyReplies": "No replies yet. Send a quick reply or write mail to a fellow traveler!",
+    "youLabel": "You",
+    "youPrefix": "You:",
+    "threadCount": "{count, plural, one {# message} other {# messages}}",
+    "repliesTrailHeading": "REPLIES ({count})",
+    "originalDispatchLabel": "ORIGINAL MAIL",
     "empty": "Your postbox is quiet. Join a trip or write mail to a fellow pinner to start receiving dispatches!",
     "signInPrompt": "Sign in to view your Inbox dispatches, saved notes, and live chats with travelers."
   },

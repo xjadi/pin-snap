@@ -20,7 +20,9 @@ import {
   EMPTY_SAVED_PIN_IDS,
   buildRegionStamp,
   buildSavedNoteFromPin,
+  getDispatchThreadKey,
   getSenderInitials,
+  groupDispatchesIntoThreads,
   markDirectMessagesRead,
   readLocalDirectMessages,
   readLocalSavedMapFlags,
@@ -31,7 +33,9 @@ import {
   toggleSavedNoteOnMap,
   type DirectMessageRow,
   type InboxDispatchItem,
+  type InboxPeerSummary,
   type InboxTab,
+  type InboxThreadMessage,
   type LiveChatMessage,
   type LiveChatPeer,
   type SavedPinnerNote,
@@ -296,18 +300,63 @@ export default function InboxView({
     pinById,
   ]);
 
+  // Peer summary lookup for thread grouping (counterpart display metadata)
+  const peerLookup = useMemo(() => {
+    const map = new Map<string, InboxPeerSummary>();
+    for (const peer of initialChatPeers) {
+      map.set(peer.id, {
+        displayName: peer.displayName,
+        avatarUrl: peer.avatarUrl,
+        initials: peer.initials,
+      });
+    }
+    for (const item of initialDispatches) {
+      if (
+        !item.peerId ||
+        item.peerId === currentUserId ||
+        map.has(item.peerId)
+      ) {
+        continue;
+      }
+      const name = item.peerName || item.senderName;
+      if (!name) continue;
+      map.set(item.peerId, {
+        displayName: name,
+        avatarUrl: item.peerAvatar || item.senderAvatar || "",
+        initials:
+          item.peerInitials ||
+          item.senderInitials ||
+          getSenderInitials(name),
+      });
+    }
+    for (const note of mergedSavedNotes) {
+      const ownerId = note.pin.owner_id;
+      if (!ownerId || ownerId === currentUserId || map.has(ownerId)) continue;
+      map.set(ownerId, {
+        displayName: note.pin.owner_display_name,
+        avatarUrl: note.pin.owner_avatar_url,
+        initials: getSenderInitials(note.pin.owner_display_name),
+      });
+    }
+    return map;
+  }, [initialChatPeers, initialDispatches, mergedSavedNotes, currentUserId]);
+
   // Helper to convert a DirectMessageRow into an InboxDispatchItem
   const buildDispatchFromDm = useCallback(
     (dm: DirectMessageRow): InboxDispatchItem => {
       const isMine = dm.sender_id === currentUserId;
       const peerId = isMine ? dm.recipient_id : dm.sender_id;
       const peer = initialPeerById.get(peerId);
-      const senderName = isMine
-        ? currentUserName
-        : (peer?.displayName ?? t("Fallback.pinner"));
-      const senderAvatar = isMine
-        ? currentUserAvatar
-        : (peer?.avatarUrl ?? "");
+      const peerSummary = peerLookup.get(peerId);
+      const peerName =
+        peerSummary?.displayName ?? peer?.displayName ?? t("Fallback.pinner");
+      const peerAvatar = peerSummary?.avatarUrl ?? peer?.avatarUrl ?? "";
+      const peerInitials =
+        peerSummary?.initials ??
+        peer?.initials ??
+        getSenderInitials(peerName);
+      const senderName = isMine ? currentUserName : peerName;
+      const senderAvatar = isMine ? currentUserAvatar : peerAvatar;
       const attachedPin = dm.pin_id ? pinById.get(dm.pin_id) : undefined;
       const place = attachedPin
         ? [attachedPin.city, attachedPin.country].filter(Boolean).join(", ")
@@ -324,13 +373,16 @@ export default function InboxView({
         senderName,
         senderAvatar,
         senderInitials: getSenderInitials(senderName),
+        peerName,
+        peerAvatar,
+        peerInitials,
         subject:
           dm.subject ||
           (attachedPin?.title
             ? `Re: ${attachedPin.title}`
             : locale === "th"
-              ? `จดหมายถึง ${peer?.displayName ?? t("Fallback.pinner")}`
-              : `Dispatch • ${peer?.displayName ?? t("Fallback.pinner")}`),
+              ? `จดหมายจาก ${peerName}`
+              : `Dispatch with ${peerName}`),
         preview: dm.body.slice(0, 110),
         body: dm.body,
         createdAt: dm.created_at,
@@ -351,21 +403,20 @@ export default function InboxView({
       currentUserName,
       currentUserAvatar,
       initialPeerById,
+      peerLookup,
       pinById,
       locale,
       t,
     ],
   );
 
-  // 2. Merged Dispatches (SSR + session sent/realtime + localStorage mail/reply + local-only saved notes)
+  // 2. Merged & Threaded Dispatches (SSR + localStorage mail/reply + session sent/realtime + local-only saved notes)
   const allDispatches = useMemo<InboxDispatchItem[]>(() => {
-    const byId = new Map<string, InboxDispatchItem>();
-    const seenDbIds = new Set<string>();
+    const rawItems: InboxDispatchItem[] = [];
     const seenSavedPinIds = new Set<string>();
 
     for (const item of initialDispatches) {
-      byId.set(item.id, item);
-      if (item.dbMessageId) seenDbIds.add(item.dbMessageId);
+      rawItems.push(item);
       if (item.kind === "saved_note" && item.pinId) {
         seenSavedPinIds.add(item.pinId);
       }
@@ -373,16 +424,11 @@ export default function InboxView({
 
     for (const dm of localDms) {
       if (dm.channel !== "mail" && dm.channel !== "reply") continue;
-      if (seenDbIds.has(dm.id)) continue;
-      const item = buildDispatchFromDm(dm);
-      byId.set(item.id, item);
-      seenDbIds.add(dm.id);
+      rawItems.push(buildDispatchFromDm(dm));
     }
 
     for (const item of sentDispatches) {
-      if (item.dbMessageId && seenDbIds.has(item.dbMessageId)) continue;
-      byId.set(item.id, item);
-      if (item.dbMessageId) seenDbIds.add(item.dbMessageId);
+      rawItems.push(item);
     }
 
     for (const note of mergedSavedNotes) {
@@ -393,7 +439,7 @@ export default function InboxView({
         pin.title ||
         place ||
         (locale === "th" ? "โน้ตจากพินเนอร์" : "Saved Pinner Note");
-      byId.set(`saved-${note.saveId}`, {
+      rawItems.push({
         id: `saved-${note.saveId}`,
         category: "saved-notes",
         kind: "saved_note",
@@ -415,15 +461,14 @@ export default function InboxView({
       });
     }
 
-    return Array.from(byId.values()).sort((a, b) =>
-      b.createdAt.localeCompare(a.createdAt),
-    );
+    return groupDispatchesIntoThreads(rawItems, currentUserId, peerLookup);
   }, [
     initialDispatches,
     localDms,
     sentDispatches,
     mergedSavedNotes,
     buildDispatchFromDm,
+    peerLookup,
     locale,
     currentUserId,
   ]);
@@ -662,29 +707,79 @@ export default function InboxView({
     setComposeOpen(true);
   }
 
+  const isDispatchUnread = useCallback(
+    (item: InboxDispatchItem): boolean => {
+      if (item.threadMessages && item.threadMessages.length > 0) {
+        return item.threadMessages.some(
+          (m) =>
+            !m.isMine &&
+            m.isUnread &&
+            !readIds.has(m.id) &&
+            !(m.dbMessageId && readIds.has(m.dbMessageId)),
+        );
+      }
+      return item.isUnread && !readIds.has(item.id);
+    },
+    [readIds],
+  );
+
   async function handleMarkAllRead() {
     setAllMarkedRead(true);
-    setReadIds(new Set(allDispatches.map((d) => d.id)));
+    setReadIds((prev) => {
+      const next = new Set(prev);
+      for (const d of allDispatches) {
+        next.add(d.id);
+        if (d.dbMessageId) next.add(d.dbMessageId);
+        if (d.threadMessages) {
+          for (const m of d.threadMessages) {
+            next.add(m.id);
+            if (m.dbMessageId) next.add(m.dbMessageId);
+          }
+        }
+      }
+      return next;
+    });
     showToast(t("Inbox.markedAllRead"));
     await markDirectMessagesRead(supabase, currentUserId);
+  }
+
+  function markDispatchRead(item: InboxDispatchItem) {
+    if (!isDispatchUnread(item)) return;
+    setReadIds((prev) => {
+      const next = new Set(prev);
+      next.add(item.id);
+      if (item.dbMessageId) next.add(item.dbMessageId);
+      if (item.threadMessages) {
+        for (const m of item.threadMessages) {
+          next.add(m.id);
+          if (m.dbMessageId) next.add(m.dbMessageId);
+        }
+      }
+      return next;
+    });
+    const hasDmMessages =
+      Boolean(item.dbMessageId) ||
+      Boolean(item.threadMessages?.some((m) => Boolean(m.dbMessageId)));
+    if (hasDmMessages && item.peerId) {
+      void markDirectMessagesRead(supabase, currentUserId, item.peerId);
+    }
   }
 
   function handleSelectDispatch(item: InboxDispatchItem) {
     setSelectedDispatchId(item.id);
     setReplyFeedback(null);
-    if (item.isUnread && !readIds.has(item.id) && !allMarkedRead) {
-      setReadIds((prev) => new Set(prev).add(item.id));
-      if (item.dbMessageId && item.peerId) {
-        void markDirectMessagesRead(supabase, currentUserId, item.peerId);
-      }
-    }
+    markDispatchRead(item);
   }
 
   async function handleQuickReply(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = replyText.trim();
     if (!activeDispatch || !trimmed) return;
-    if (!activeDispatch.postId && !activeDispatch.peerId) return;
+    const replyPeerId =
+      activeDispatch.peerId && activeDispatch.peerId !== currentUserId
+        ? activeDispatch.peerId
+        : undefined;
+    if (!activeDispatch.postId && !replyPeerId) return;
 
     setSendingReply(true);
     setReplyFeedback(null);
@@ -727,23 +822,26 @@ export default function InboxView({
         coords: activeDispatch.coords,
         place: activeDispatch.place,
         postId: activeDispatch.postId,
-        peerId: activeDispatch.peerId,
+        peerId: replyPeerId,
       };
 
+      markDispatchRead(activeDispatch);
       setSentDispatches((prev) => [newDispatch, ...prev]);
+      setSelectedDispatchId(getDispatchThreadKey(newDispatch));
       setReplyText("");
       setReplyFeedback({ kind: "ok", text: t("Inbox.replyDispatched") });
       return;
     }
 
-    if (activeDispatch.peerId) {
-      const replySubject = activeDispatch.subject.startsWith("Re:")
-        ? activeDispatch.subject
-        : `Re: ${activeDispatch.subject}`;
+    if (replyPeerId) {
+      const trimmedSubject = activeDispatch.subject.trim();
+      const replySubject = /^re\s*:/i.test(trimmedSubject)
+        ? trimmedSubject
+        : `Re: ${trimmedSubject}`;
 
       const res = await sendDirectMessage(supabase, {
         senderId: currentUserId,
-        recipientId: activeDispatch.peerId,
+        recipientId: replyPeerId,
         subject: replySubject,
         body: trimmed,
         channel: "reply",
@@ -757,10 +855,12 @@ export default function InboxView({
       }
 
       const newDispatch = buildDispatchFromDm(res.message);
+      markDispatchRead(activeDispatch);
       setSentDispatches((prev) => {
         if (prev.some((d) => d.dbMessageId === res.message?.id)) return prev;
         return [newDispatch, ...prev];
       });
+      setSelectedDispatchId(getDispatchThreadKey(newDispatch));
       setReplyText("");
       setReplyFeedback({ kind: "ok", text: t("Inbox.replyDispatched") });
     }
@@ -794,7 +894,7 @@ export default function InboxView({
       if (prev.some((d) => d.dbMessageId === res.message?.id)) return prev;
       return [newItem, ...prev];
     });
-    setSelectedDispatchId(newItem.id);
+    setSelectedDispatchId(getDispatchThreadKey(newItem));
     setComposeOpen(false);
     setComposeSubject("");
     setComposeBody("");
@@ -1128,10 +1228,14 @@ export default function InboxView({
                 <div className="flex flex-col gap-gutter-sm md:col-span-5">
                   {filteredDispatches.map((item) => {
                     const isSelected = activeDispatch?.id === item.id;
-                    const isUnread =
-                      item.isUnread &&
-                      !allMarkedRead &&
-                      !readIds.has(item.id);
+                    const isUnread = isDispatchUnread(item);
+                    const threadCount = item.threadMessages?.length ?? 1;
+                    const isConversational =
+                      item.kind === "direct_mail" ||
+                      item.kind === "direct_reply" ||
+                      item.kind === "join_me_reply";
+                    const latestIsMine =
+                      isConversational && item.latestSenderId === currentUserId;
                     const avatarTone =
                       item.kind === "stamp"
                         ? "bg-secondary text-on-secondary"
@@ -1169,18 +1273,38 @@ export default function InboxView({
                               />
                             )}
                           </div>
-                          <time
-                            suppressHydrationWarning
-                            className="shrink-0 font-label text-label-sm tabular-nums text-on-surface-variant"
-                          >
-                            {formatCompactDate(item.createdAt, locale)}
-                          </time>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {threadCount > 1 && (
+                              <span
+                                title={t("Inbox.threadCount", {
+                                  count: threadCount,
+                                })}
+                                aria-label={t("Inbox.threadCount", {
+                                  count: threadCount,
+                                })}
+                                className="shrink-0 rounded-full border border-outline bg-surface-container px-1.5 py-0.5 font-label text-label-sm tabular-nums leading-none text-on-surface-variant"
+                              >
+                                {threadCount}
+                              </span>
+                            )}
+                            <time
+                              suppressHydrationWarning
+                              className="shrink-0 font-label text-label-sm tabular-nums text-on-surface-variant"
+                            >
+                              {formatCompactDate(item.createdAt, locale)}
+                            </time>
+                          </div>
                         </div>
 
                         <p className="mt-gutter-sm truncate font-title text-title-sm text-on-surface">
                           {item.subject}
                         </p>
                         <p className="mt-0.5 line-clamp-2 font-body text-body-sm text-on-surface-variant">
+                          {latestIsMine && (
+                            <span className="mr-1 font-label text-label-sm font-semibold text-primary">
+                              {t("Inbox.youPrefix")}
+                            </span>
+                          )}
                           {item.preview}
                         </p>
                       </button>
@@ -1189,162 +1313,300 @@ export default function InboxView({
                 </div>
 
                 {/* Right Column: Double-Framed Open Dispatch Letter */}
-                {activeDispatch && (
-                  <div className="md:col-span-7">
-                    <div className="rounded-[2px] border-2 border-on-surface-variant bg-surface-container-low p-1">
-                      <article className="flex flex-col gap-gutter-md border border-on-surface-variant bg-surface-card p-gutter-md md:p-gutter-lg">
-                        {/* Letter Header */}
-                        <div className="flex flex-wrap items-start justify-between gap-gutter-sm border-b border-dashed border-outline pb-gutter-md">
-                          <div className="flex items-center gap-gutter-sm">
-                            <AvatarCircle
-                              src={activeDispatch.senderAvatar}
-                              name={activeDispatch.senderName}
-                              initials={activeDispatch.senderInitials}
-                              sizeClass="h-10 w-10"
-                              toneClass={
-                                activeDispatch.kind === "stamp"
-                                  ? "bg-secondary text-on-secondary"
-                                  : "bg-primary text-on-primary"
-                              }
-                            />
-                            <div>
-                              <p className="font-title text-title-md text-on-surface">
-                                {activeDispatch.senderName}
-                              </p>
-                              <time
-                                suppressHydrationWarning
-                                className="font-label text-label-sm tabular-nums text-on-surface-variant"
-                              >
-                                {formatRelativeTimestamp(
-                                  activeDispatch.createdAt,
-                                  locale,
-                                )}
-                              </time>
-                            </div>
-                          </div>
+                {activeDispatch &&
+                  (() => {
+                    const activeThreadMessages: InboxThreadMessage[] =
+                      activeDispatch.threadMessages &&
+                      activeDispatch.threadMessages.length > 0
+                        ? activeDispatch.threadMessages
+                        : [];
+                    const originalMessage = activeThreadMessages[0] ?? null;
+                    const replyMessages =
+                      activeThreadMessages.length > 1
+                        ? activeThreadMessages.slice(1)
+                        : [];
+                    const showOriginalMeta =
+                      Boolean(originalMessage) &&
+                      (replyMessages.length > 0 || originalMessage.isMine);
+                    const canQuickReply =
+                      Boolean(activeDispatch.postId) ||
+                      (Boolean(activeDispatch.peerId) &&
+                        activeDispatch.peerId !== currentUserId);
 
-                          <span className="-rotate-3 rounded-[2px] border border-primary/70 px-gutter-sm py-0.5 font-label text-label-sm uppercase tracking-wider text-primary">
-                            {activeDispatch.stampLabel}
-                          </span>
-                        </div>
-
-                        {/* Subject & Letter Body */}
-                        <div>
-                          <h2 className="font-headline text-headline-sm text-on-surface">
-                            {activeDispatch.subject}
-                          </h2>
-                          <p className="mt-gutter-sm whitespace-pre-wrap font-body text-body-md leading-relaxed text-on-surface-variant">
-                            {activeDispatch.body}
-                          </p>
-                        </div>
-
-                        {/* Attached Polaroid Postcard Strip */}
-                        {(activeDispatch.photoUrl ||
-                          activeDispatch.coords ||
-                          activeDispatch.place ||
-                          activeDispatch.postId) && (
-                          <div className="flex flex-wrap items-center justify-between gap-gutter-md rounded-[4px] border border-outline bg-surface-container-low p-gutter-sm">
-                            <div className="flex min-w-0 items-center gap-gutter-md">
-                              {activeDispatch.photoUrl && (
-                                /* eslint-disable-next-line @next/next/no-img-element */
-                                <img
-                                  src={activeDispatch.photoUrl}
-                                  alt={
-                                    activeDispatch.place ||
-                                    activeDispatch.subject
+                    return (
+                      <div className="md:col-span-7">
+                        <div className="rounded-[2px] border-2 border-on-surface-variant bg-surface-container-low p-1">
+                          <article className="flex flex-col gap-gutter-md border border-on-surface-variant bg-surface-card p-gutter-md md:p-gutter-lg">
+                            {/* Letter Header */}
+                            <div className="flex flex-wrap items-start justify-between gap-gutter-sm border-b border-dashed border-outline pb-gutter-md">
+                              <div className="flex items-center gap-gutter-sm">
+                                <AvatarCircle
+                                  src={activeDispatch.senderAvatar}
+                                  name={activeDispatch.senderName}
+                                  initials={activeDispatch.senderInitials}
+                                  sizeClass="h-10 w-10"
+                                  toneClass={
+                                    activeDispatch.kind === "stamp"
+                                      ? "bg-secondary text-on-secondary"
+                                      : "bg-primary text-on-primary"
                                   }
-                                  className="h-16 w-20 shrink-0 rounded-[2px] border border-outline object-cover"
                                 />
-                              )}
-                              <div className="min-w-0">
-                                <p className="font-label text-label-sm font-bold uppercase tracking-wider text-primary">
-                                  {t("Inbox.attachedPostcard")}
-                                </p>
-                                {activeDispatch.coords && (
-                                  <p className="mt-0.5 font-label text-label-sm font-semibold tabular-nums text-on-surface">
-                                    {activeDispatch.coords}
+                                <div>
+                                  <p className="font-title text-title-md text-on-surface">
+                                    {activeDispatch.senderName}
                                   </p>
-                                )}
-                                {activeDispatch.place && (
-                                  <p className="truncate font-body text-body-sm text-on-surface-variant">
-                                    {activeDispatch.place}
-                                  </p>
-                                )}
+                                  <div className="flex flex-wrap items-center gap-1.5 font-label text-label-sm tabular-nums text-on-surface-variant">
+                                    <time suppressHydrationWarning>
+                                      {formatRelativeTimestamp(
+                                        activeDispatch.createdAt,
+                                        locale,
+                                      )}
+                                    </time>
+                                    {activeThreadMessages.length > 1 && (
+                                      <>
+                                        <span aria-hidden>•</span>
+                                        <span>
+                                          {t("Inbox.threadCount", {
+                                            count: activeThreadMessages.length,
+                                          })}
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
                               </div>
-                            </div>
 
-                            {activeDispatch.postId ? (
-                              <Link
-                                href={`/join-me/${activeDispatch.postId}`}
-                                className="shrink-0 rounded-[4px] border border-outline bg-surface-card px-gutter-sm py-gutter-xs font-label text-label-md uppercase tracking-wider text-on-surface transition-colors hover:border-primary hover:text-primary"
-                              >
-                                {t("Inbox.openThread")}
-                              </Link>
-                            ) : activeDispatch.peerId ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  switchTab("live-chat", activeDispatch.peerId)
-                                }
-                                className="shrink-0 rounded-[4px] border border-outline bg-surface-card px-gutter-sm py-gutter-xs font-label text-label-md uppercase tracking-wider text-on-surface transition-colors hover:border-primary hover:text-primary"
-                              >
-                                {t("Inbox.openLiveChatWith")}
-                              </button>
-                            ) : null}
-                          </div>
-                        )}
-
-                        {/* Quick Reply Form */}
-                        {(activeDispatch.postId || activeDispatch.peerId) && (
-                          <form
-                            onSubmit={handleQuickReply}
-                            className="flex flex-col gap-gutter-sm border-t border-dashed border-outline pt-gutter-sm"
-                          >
-                            <label
-                              htmlFor="inbox-quick-reply"
-                              className="font-label text-label-md uppercase tracking-wider text-on-surface-variant"
-                            >
-                              {t("Inbox.quickReplyLabel")}
-                            </label>
-                            <textarea
-                              id="inbox-quick-reply"
-                              rows={3}
-                              value={replyText}
-                              onChange={(e) => setReplyText(e.target.value)}
-                              placeholder={t("Inbox.quickReplyPlaceholder")}
-                              required
-                              className="lined-textarea w-full rounded-[4px] border border-outline px-gutter-md py-gutter-sm font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-                            />
-
-                            <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-xs">
-                              <span
-                                role="status"
-                                className={`font-label text-label-md ${
-                                  replyFeedback?.kind === "err"
-                                    ? "text-error"
-                                    : "text-verde"
-                                }`}
-                              >
-                                {replyFeedback?.text ?? ""}
+                              <span className="-rotate-3 rounded-[2px] border border-primary/70 px-gutter-sm py-0.5 font-label text-label-sm uppercase tracking-wider text-primary">
+                                {activeDispatch.stampLabel}
                               </span>
-
-                              <button
-                                type="submit"
-                                disabled={sendingReply || !replyText.trim()}
-                                className="inline-flex items-center gap-gutter-xs rounded-[6px] bg-primary px-gutter-md py-gutter-sm font-label text-label-md uppercase tracking-wider text-on-primary shadow-[0_3px_0_#680200] transition-opacity hover:opacity-95 disabled:opacity-55"
-                              >
-                                <SendIcon className="h-4 w-4" />
-                                {sendingReply
-                                  ? t("Inbox.sending")
-                                  : t("Inbox.sendReply")}
-                              </button>
                             </div>
-                          </form>
-                        )}
-                      </article>
-                    </div>
-                  </div>
-                )}
+
+                            {/* Subject & Original Mail Body */}
+                            <div>
+                              <h2 className="font-headline text-headline-sm text-on-surface">
+                                {activeDispatch.subject}
+                              </h2>
+                              {showOriginalMeta && originalMessage && (
+                                <div className="mt-gutter-sm flex flex-wrap items-center justify-between gap-gutter-xs rounded-[6px] border border-outline/70 bg-surface-container-low/60 px-gutter-sm py-gutter-xs">
+                                  <div className="flex min-w-0 items-center gap-gutter-xs">
+                                    <AvatarCircle
+                                      src={originalMessage.senderAvatar}
+                                      name={originalMessage.senderName}
+                                      initials={originalMessage.senderInitials}
+                                      sizeClass="h-6 w-6"
+                                      toneClass={
+                                        originalMessage.isMine
+                                          ? "bg-secondary text-on-secondary"
+                                          : "bg-primary text-on-primary"
+                                      }
+                                    />
+                                    <span className="font-label text-label-sm font-bold uppercase tracking-wider text-on-surface-variant">
+                                      {t("Inbox.originalDispatchLabel")}
+                                    </span>
+                                    <span
+                                      className="text-on-surface-variant/60"
+                                      aria-hidden
+                                    >
+                                      •
+                                    </span>
+                                    <span className="truncate font-title text-title-sm text-on-surface">
+                                      {originalMessage.senderName}
+                                    </span>
+                                    {originalMessage.isMine && (
+                                      <span className="rounded-full bg-primary/15 px-1.5 py-0.5 font-label text-label-sm font-semibold leading-none text-primary">
+                                        {t("Inbox.youLabel")}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <time
+                                    suppressHydrationWarning
+                                    className="shrink-0 font-label text-label-sm tabular-nums text-on-surface-variant"
+                                  >
+                                    {formatRelativeTimestamp(
+                                      originalMessage.createdAt,
+                                      locale,
+                                    )}
+                                  </time>
+                                </div>
+                              )}
+                              <p className="mt-gutter-sm whitespace-pre-wrap font-body text-body-md leading-relaxed text-on-surface-variant">
+                                {originalMessage
+                                  ? originalMessage.body
+                                  : activeDispatch.body}
+                              </p>
+                            </div>
+
+                            {/* Attached Polaroid Postcard Strip */}
+                            {(activeDispatch.photoUrl ||
+                              activeDispatch.coords ||
+                              activeDispatch.place ||
+                              activeDispatch.postId) && (
+                              <div className="flex flex-wrap items-center justify-between gap-gutter-md rounded-[4px] border border-outline bg-surface-container-low p-gutter-sm">
+                                <div className="flex min-w-0 items-center gap-gutter-md">
+                                  {activeDispatch.photoUrl && (
+                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                    <img
+                                      src={activeDispatch.photoUrl}
+                                      alt={
+                                        activeDispatch.place ||
+                                        activeDispatch.subject
+                                      }
+                                      className="h-16 w-20 shrink-0 rounded-[2px] border border-outline object-cover"
+                                    />
+                                  )}
+                                  <div className="min-w-0">
+                                    <p className="font-label text-label-sm font-bold uppercase tracking-wider text-primary">
+                                      {t("Inbox.attachedPostcard")}
+                                    </p>
+                                    {activeDispatch.coords && (
+                                      <p className="mt-0.5 font-label text-label-sm font-semibold tabular-nums text-on-surface">
+                                        {activeDispatch.coords}
+                                      </p>
+                                    )}
+                                    {activeDispatch.place && (
+                                      <p className="truncate font-body text-body-sm text-on-surface-variant">
+                                        {activeDispatch.place}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {activeDispatch.postId ? (
+                                  <Link
+                                    href={`/join-me/${activeDispatch.postId}`}
+                                    className="shrink-0 rounded-[4px] border border-outline bg-surface-card px-gutter-sm py-gutter-xs font-label text-label-md uppercase tracking-wider text-on-surface transition-colors hover:border-primary hover:text-primary"
+                                  >
+                                    {t("Inbox.openThread")}
+                                  </Link>
+                                ) : activeDispatch.peerId ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      switchTab(
+                                        "live-chat",
+                                        activeDispatch.peerId,
+                                      )
+                                    }
+                                    className="shrink-0 rounded-[4px] border border-outline bg-surface-card px-gutter-sm py-gutter-xs font-label text-label-md uppercase tracking-wider text-on-surface transition-colors hover:border-primary hover:text-primary"
+                                  >
+                                    {t("Inbox.openLiveChatWith")}
+                                  </button>
+                                ) : null}
+                              </div>
+                            )}
+
+                            {/* Threaded Replies Tail (Chronological: oldest -> newest at bottom) */}
+                            {replyMessages.length > 0 && (
+                              <div className="flex flex-col gap-gutter-sm border-t border-dashed border-outline pt-gutter-md">
+                                <p className="font-label text-label-sm font-bold uppercase tracking-wider text-on-surface-variant">
+                                  {t("Inbox.repliesTrailHeading", {
+                                    count: replyMessages.length,
+                                  })}
+                                </p>
+
+                                <div className="space-y-gutter-sm border-l-2 border-dashed border-outline pl-gutter-md">
+                                  {replyMessages.map((msg) => (
+                                    <div
+                                      key={msg.id}
+                                      className={`rounded-[6px] border p-gutter-sm ${
+                                        msg.isMine
+                                          ? "border-primary/40 bg-surface-container-low"
+                                          : "border-outline bg-surface-card"
+                                      }`}
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-gutter-xs">
+                                        <div className="flex min-w-0 items-center gap-gutter-xs">
+                                          <AvatarCircle
+                                            src={msg.senderAvatar}
+                                            name={msg.senderName}
+                                            initials={msg.senderInitials}
+                                            sizeClass="h-7 w-7"
+                                            toneClass={
+                                              msg.isMine
+                                                ? "bg-secondary text-on-secondary"
+                                                : "bg-primary text-on-primary"
+                                            }
+                                          />
+                                          <span className="truncate font-title text-title-sm text-on-surface">
+                                            {msg.senderName}
+                                          </span>
+                                          {msg.isMine && (
+                                            <span className="rounded-full bg-primary/15 px-1.5 py-0.5 font-label text-label-sm font-semibold leading-none text-primary">
+                                              {t("Inbox.youLabel")}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <time
+                                          suppressHydrationWarning
+                                          className="shrink-0 font-label text-label-sm tabular-nums text-on-surface-variant"
+                                        >
+                                          {formatCompactDate(
+                                            msg.createdAt,
+                                            locale,
+                                          )}
+                                        </time>
+                                      </div>
+                                      <p className="mt-gutter-xs whitespace-pre-wrap font-body text-body-md leading-relaxed text-on-surface">
+                                        {msg.body}
+                                      </p>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Quick Reply Form */}
+                            {canQuickReply && (
+                              <form
+                                onSubmit={handleQuickReply}
+                                className="flex flex-col gap-gutter-sm border-t border-dashed border-outline pt-gutter-sm"
+                              >
+                                <label
+                                  htmlFor="inbox-quick-reply"
+                                  className="font-label text-label-md uppercase tracking-wider text-on-surface-variant"
+                                >
+                                  {t("Inbox.quickReplyLabel")}
+                                </label>
+                                <textarea
+                                  id="inbox-quick-reply"
+                                  rows={3}
+                                  value={replyText}
+                                  onChange={(e) => setReplyText(e.target.value)}
+                                  placeholder={t("Inbox.quickReplyPlaceholder")}
+                                  required
+                                  className="lined-textarea w-full rounded-[4px] border border-outline px-gutter-md py-gutter-sm font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                                />
+
+                                <div className="flex flex-wrap items-center justify-between gap-gutter-sm pt-gutter-xs">
+                                  <span
+                                    role="status"
+                                    className={`font-label text-label-md ${
+                                      replyFeedback?.kind === "err"
+                                        ? "text-error"
+                                        : "text-verde"
+                                    }`}
+                                  >
+                                    {replyFeedback?.text ?? ""}
+                                  </span>
+
+                                  <button
+                                    type="submit"
+                                    disabled={sendingReply || !replyText.trim()}
+                                    className="inline-flex items-center gap-gutter-xs rounded-[6px] bg-primary px-gutter-md py-gutter-sm font-label text-label-md uppercase tracking-wider text-on-primary shadow-[0_3px_0_#680200] transition-opacity hover:opacity-95 disabled:opacity-55"
+                                  >
+                                    <SendIcon className="h-4 w-4" />
+                                    {sendingReply
+                                      ? t("Inbox.sending")
+                                      : t("Inbox.sendReply")}
+                                  </button>
+                                </div>
+                              </form>
+                            )}
+                          </article>
+                        </div>
+                      </div>
+                    );
+                  })()}
               </div>
             )}
           </div>
