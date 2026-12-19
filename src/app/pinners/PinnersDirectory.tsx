@@ -23,13 +23,12 @@ import {
   type IncomingPinnerRequest,
   type PinnersDirectoryPayload,
 } from "@/lib/pinnerConnections";
+import { RankIcon } from "@/components/RankStampEmblem";
 import {
   ChatIcon,
   CheckCircleIcon,
   CheckIcon,
   CloseIcon,
-  ExploreIcon,
-  FlightIcon,
   HandshakeIcon,
   LocationOnIcon,
   MailNavIcon,
@@ -38,7 +37,6 @@ import {
   NearMeIcon,
   PersonSearchIcon,
   PublicIcon,
-  PushPinIcon,
   ScheduleIcon,
   TravelExploreIcon,
 } from "@/components/FieldIcons";
@@ -114,21 +112,21 @@ function PinnerAvatar({ pinner }: { pinner: DirectoryPinner }) {
   );
 }
 
-function TravelerRankBadge({ pinCount }: { pinCount: number }) {
+function TravelerRankBadge({
+  pinCount,
+  countryCount,
+}: {
+  pinCount: number;
+  countryCount: number;
+}) {
   const t = useTranslations("Pinners");
-  const rank = computeTravelerRank(pinCount);
+  const rank = computeTravelerRank(pinCount, countryCount);
 
   return (
     <span
       className={`inline-flex shrink-0 items-center gap-1 rounded-[3px] px-1.5 py-0.5 font-typewriter text-[10px] font-bold uppercase leading-none tracking-wider ${rank.badgeClass}`}
     >
-      {rank.icon === "flight" ? (
-        <FlightIcon className="h-3 w-3 shrink-0" />
-      ) : rank.icon === "explore" ? (
-        <ExploreIcon className="h-3 w-3 shrink-0" />
-      ) : (
-        <PushPinIcon className="h-3 w-3 shrink-0" />
-      )}
+      <RankIcon tier={rank.tier} className="h-3 w-3 shrink-0" />
       <span>{t(rank.labelKey)}</span>
       <span aria-hidden="true">•</span>
       <span className="tabular-nums">{rank.count}</span>
@@ -764,7 +762,10 @@ export default function PinnersDirectory({
                               <span className="font-typewriter text-body-sm text-on-surface-variant">
                                 {pinner.handle}
                               </span>
-                              <TravelerRankBadge pinCount={pinner.pinCount} />
+                              <TravelerRankBadge
+                                pinCount={pinner.pinCount}
+                                countryCount={pinner.countryCount}
+                              />
                             </div>
                             <p className="flex items-center gap-1.5 font-body text-body-sm text-on-surface-variant">
                               <LocationOnIcon className="h-3.5 w-3.5 shrink-0 text-primary" />
@@ -939,7 +940,10 @@ export default function PinnersDirectory({
                           >
                             {pinner.displayName}
                           </Link>
-                          <TravelerRankBadge pinCount={pinner.pinCount} />
+                          <TravelerRankBadge
+                            pinCount={pinner.pinCount}
+                            countryCount={pinner.countryCount}
+                          />
                         </div>
 
                         <p className="font-typewriter text-label-sm uppercase tracking-wide text-on-surface-variant tabular-nums">

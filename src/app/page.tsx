@@ -77,9 +77,23 @@ export default async function HomePage({
     ? getConnectionStatusMap(connectionsResult.rows, user.id)
     : {};
   const pinCountByUser: Record<string, number> = {};
+  const countriesByUser = new Map<string, Set<string>>();
   for (const pin of pins) {
     if (!pin.owner_id) continue;
     pinCountByUser[pin.owner_id] = (pinCountByUser[pin.owner_id] ?? 0) + 1;
+    const cleanCountry = (pin.country ?? "").trim().toLowerCase();
+    if (cleanCountry) {
+      let set = countriesByUser.get(pin.owner_id);
+      if (!set) {
+        set = new Set<string>();
+        countriesByUser.set(pin.owner_id, set);
+      }
+      set.add(cleanCountry);
+    }
+  }
+  const countryCountByUser: Record<string, number> = {};
+  for (const [uid, set] of countriesByUser.entries()) {
+    countryCountByUser[uid] = set.size;
   }
 
   return (
@@ -92,6 +106,7 @@ export default async function HomePage({
         initialConnections={initialConnections}
         initialSavedPinIds={savedPinsResult.pinIds}
         pinCountByUser={pinCountByUser}
+        countryCountByUser={countryCountByUser}
         initialTab={initialTab}
         initialLayer={initialLayer}
         initialQuery={initialQuery}

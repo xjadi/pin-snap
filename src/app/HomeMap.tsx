@@ -69,6 +69,7 @@ export default function HomeMap({
   initialConnections = {},
   initialSavedPinIds = [],
   pinCountByUser = {},
+  countryCountByUser = {},
   initialTab = "explore",
   initialLayer = "all",
   initialQuery = "",
@@ -83,6 +84,7 @@ export default function HomeMap({
   initialConnections?: ConnectionMap;
   initialSavedPinIds?: string[];
   pinCountByUser?: Record<string, number>;
+  countryCountByUser?: Record<string, number>;
   initialTab?: HomeTab;
   initialLayer?: MapLayer;
   initialQuery?: string;
@@ -351,6 +353,25 @@ export default function HomeMap({
     }
     return counts;
   }, [pinCountByUser, localPins]);
+
+  const resolvedCountryCountByUser = useMemo(() => {
+    const counts: Record<string, number> = { ...countryCountByUser };
+    const setsByUser = new Map<string, Set<string>>();
+    for (const p of localPins) {
+      if (!p.owner_id || counts[p.owner_id] !== undefined) continue;
+      let set = setsByUser.get(p.owner_id);
+      if (!set) {
+        set = new Set<string>();
+        setsByUser.set(p.owner_id, set);
+      }
+      const cleanCountry = (p.country ?? "").trim().toLowerCase();
+      if (cleanCountry) set.add(cleanCountry);
+    }
+    for (const [uid, set] of setsByUser.entries()) {
+      counts[uid] = set.size;
+    }
+    return counts;
+  }, [countryCountByUser, localPins]);
 
   async function handleRequestPinner(ownerId: string, ownerName: string) {
     if (!isSignedIn || !currentUserId) {
@@ -854,6 +875,10 @@ export default function HomeMap({
                         index={i}
                         locale={locale}
                         ownerPinCount={resolvedPinCountByUser[p.owner_id] ?? 1}
+                        ownerCountryCount={
+                          resolvedCountryCountByUser[p.owner_id] ??
+                          (p.country?.trim() ? 1 : 0)
+                        }
                         connectionStatus={
                           connections[p.owner_id]?.status ?? "none"
                         }
@@ -1306,6 +1331,10 @@ export default function HomeMap({
                               locale={locale}
                               ownerPinCount={
                                 resolvedPinCountByUser[p.owner_id] ?? 1
+                              }
+                              ownerCountryCount={
+                                resolvedCountryCountByUser[p.owner_id] ??
+                                (p.country?.trim() ? 1 : 0)
                               }
                               connectionStatus={
                                 connections[p.owner_id]?.status ?? "none"

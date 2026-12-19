@@ -417,7 +417,24 @@ export function ExploreIcon({ className = "h-3.5 w-3.5", ...props }: IconProps) 
   );
 }
 
-export function PushPinIcon({ className = "h-3.5 w-3.5", ...props }: IconProps) {
+export function PushPinIcon({
+  className = "h-3.5 w-3.5",
+  filled = false,
+  ...props
+}: IconProps) {
+  if (filled) {
+    return (
+      <svg
+        className={className}
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+        {...props}
+      >
+        <path d="M16 12V4H17V2H7V4H8V12L6 14V16H11.2V22H12.8V16H18V14L16 12Z" />
+      </svg>
+    );
+  }
   return (
     <svg
       className={className}
@@ -838,6 +855,235 @@ export function TransitIcon({ className = "h-6 w-6", ...props }: IconProps) {
       <path d="m8 17-2 4" />
       <path d="m16 17 2 4" />
       <path d="M7.5 19.5h9" />
+    </svg>
+  );
+}
+
+export function MilitaryTechIcon({
+  className = "h-4 w-4",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M7 3h10v7l-5 3-5-3V3Z" />
+      <path d="M12 3v10" />
+      <path d="m12 13 1.4 2.7 3 .4-2.2 2.1.5 3-2.7-1.4-2.7 1.4.5-3-2.2-2.1 3-.4L12 13Z" />
+    </svg>
+  );
+}
+
+export function FlagIcon({
+  className = "h-4 w-4",
+  filled = false,
+  ...props
+}: IconProps) {
+  if (filled) {
+    return (
+      <svg
+        className={className}
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+        {...props}
+      >
+        <path d="M5 21V4h9l.6 2H20v9h-6.4l-.6-2H7v8H5Z" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M6 21V4" />
+      <path d="M6 4h8l1 2h4v9h-5l-1-2H6" />
+    </svg>
+  );
+}
+
+export function ApprovalIcon({
+  className = "h-4 w-4",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M12 3a3.5 3.5 0 0 0-3.5 3.5c0 2 1.8 4.2 3.5 6.3 1.7-2.1 3.5-4.3 3.5-6.3A3.5 3.5 0 0 0 12 3Z" />
+      <path d="M5 17a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2H5v-2Z" />
+      <path d="M4 21h16" />
+    </svg>
+  );
+}
+
+export function EditIcon({ className = "h-4 w-4", ...props }: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 3 21l.5-4.5L17 3Z" />
+      <path d="m14.5 5.5 4 4" />
+    </svg>
+  );
+}
+
+export function FlightLandIcon({
+  className = "h-4 w-4",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <path d="M3 19h18" />
+      <path d="M3.5 11.2 5 8.5l2.2 1.6 3.5.9-1.9-5.8 2.4.6 3.7 6.3 4.1 1.1a1.5 1.5 0 0 1-.8 2.9L3.5 11.2Z" />
+    </svg>
+  );
+}
+
+export function WorkspacePremiumIcon({
+  className = "h-4 w-4",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <circle cx="12" cy="9.5" r="5.5" />
+      <path d="m12 6.8.8 1.6 1.8.3-1.3 1.2.3 1.8-1.6-.9-1.6.9.3-1.8-1.3-1.2 1.8-.3.8-1.6Z" />
+      <path d="m8.8 14.2-1.3 6.3L12 18.2l4.5 2.3-1.3-6.3" />
+    </svg>
+  );
+}
+
+export function FoldedMapIcon({
+  className = "h-4 w-4",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <polygon points="3 6.5 9 4 15 6.5 21 4 21 17.5 15 20 9 17.5 3 20 3 6.5" />
+      <path d="M9 4v13.5" />
+      <path d="M15 6.5V20" />
+      <path d="M5.5 13.5c1.5-.8 2.3-1.8 3.5-2.2 1.6-.6 3.5.7 5.2-.1 1.1-.5 2-1.5 3.3-2.1" />
+      <circle cx="17.6" cy="9.1" r="1.1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function PropellerPlaneIcon({
+  className = "h-4 w-4",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      {/* Propeller disc & nose */}
+      <path d="M8.5 3h7" />
+      <path d="M12 3v3" />
+      {/* Fuselage */}
+      <path d="M10.2 6h3.6l-.8 12.2h-2L10.2 6Z" />
+      {/* Vintage straight wings */}
+      <path d="M2.5 10.2h19l-1 2.6h-17l-1-2.6Z" />
+      {/* Tailplane */}
+      <path d="M8 18.2h8l-.6 2H8.6l-.6-2Z" />
+    </svg>
+  );
+}
+
+export function GlobeCrownIcon({
+  className = "h-4 w-4",
+  ...props
+}: IconProps) {
+  return (
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      {/* Crown above globe */}
+      <path d="M7.5 7.2 6.8 3.2 10 5.1 12 2.5 14 5.1 17.2 3.2 16.5 7.2H7.5Z" />
+      {/* Globe */}
+      <circle cx="12" cy="14.5" r="6.8" />
+      <path d="M5.5 14.5h13" />
+      <path d="M7 11.4c1.6.7 3.2 1 5 1s3.4-.3 5-1" />
+      <path d="M7 17.6c1.6-.7 3.2-1 5-1s3.4.3 5 1" />
+      <path d="M12 7.7a9.8 9.8 0 0 0 0 13.6" />
+      <path d="M12 7.7a9.8 9.8 0 0 1 0 13.6" />
     </svg>
   );
 }

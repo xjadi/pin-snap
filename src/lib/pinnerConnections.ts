@@ -15,50 +15,75 @@ import {
   type RawProfileRow,
 } from "@/lib/profilePassport";
 
+import {
+  TRAVELER_RANK_TIERS,
+  evaluateTravelerRank,
+  type TravelerRankIconKind,
+  type TravelerRankTierId,
+} from "@/lib/travelerRanks";
+
 // ---------------------------------------------------------------------------
-// Traveler Rank Micro-Badges
+// Traveler Rank Micro-Badges (5-Tier System)
 // ---------------------------------------------------------------------------
 
-export type TravelerRankTier = "rookie" | "explorer" | "nomad";
+export type TravelerRankTier = TravelerRankTierId;
 
 export interface TravelerRankInfo {
   tier: TravelerRankTier;
-  labelKey: "rankRookie" | "rankExplorer" | "rankNomad";
+  level: 1 | 2 | 3 | 4 | 5;
+  labelKey:
+    | "rankRookie"
+    | "rankExplorer"
+    | "rankPathfinder"
+    | "rankNomad"
+    | "rankCartographer";
   defaultLabel: string;
   count: number;
-  badgeClass: "rank-badge-rookie" | "rank-badge-explorer" | "rank-badge-nomad";
-  icon: "push_pin" | "explore" | "flight";
+  badgeClass:
+    | "rank-badge-rookie"
+    | "rank-badge-explorer"
+    | "rank-badge-pathfinder"
+    | "rank-badge-nomad"
+    | "rank-badge-cartographer";
+  inkClass:
+    | "ink-stamp-brown"
+    | "ink-stamp-navy"
+    | "ink-stamp-green"
+    | "ink-stamp-terracotta"
+    | "ink-stamp-gold";
+  icon: TravelerRankIconKind;
 }
 
-export function computeTravelerRank(pinCount: number): TravelerRankInfo {
-  const count = Math.max(0, Math.floor(Number.isFinite(pinCount) ? pinCount : 0));
-  if (count >= 50) {
-    return {
-      tier: "nomad",
-      labelKey: "rankNomad",
-      defaultLabel: "HORIZON NOMAD",
-      count,
-      badgeClass: "rank-badge-nomad",
-      icon: "flight",
-    };
+export function computeTravelerRank(
+  pinCount: number,
+  countryCount?: number,
+): TravelerRankInfo {
+  const count = Math.max(
+    0,
+    Math.floor(Number.isFinite(pinCount) ? pinCount : 0),
+  );
+
+  let chosen = TRAVELER_RANK_TIERS[0];
+
+  if (typeof countryCount === "number" && Number.isFinite(countryCount)) {
+    chosen = evaluateTravelerRank(count, countryCount).displayRank;
+  } else {
+    for (const tier of TRAVELER_RANK_TIERS) {
+      if (count >= tier.minPins) {
+        chosen = tier;
+      }
+    }
   }
-  if (count >= 15) {
-    return {
-      tier: "explorer",
-      labelKey: "rankExplorer",
-      defaultLabel: "FIELD EXPLORER",
-      count,
-      badgeClass: "rank-badge-explorer",
-      icon: "explore",
-    };
-  }
+
   return {
-    tier: "rookie",
-    labelKey: "rankRookie",
-    defaultLabel: "ROOKIE PINNER",
+    tier: chosen.id,
+    level: chosen.level,
+    labelKey: chosen.pinnerLabelKey,
+    defaultLabel: chosen.defaultLabel.toUpperCase(),
     count,
-    badgeClass: "rank-badge-rookie",
-    icon: "push_pin",
+    badgeClass: chosen.badgeClass,
+    inkClass: chosen.inkClass,
+    icon: chosen.icon,
   };
 }
 

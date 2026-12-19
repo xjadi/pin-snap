@@ -9,16 +9,14 @@ import {
   type PinnerConnectionStatus,
 } from "@/lib/pinnerConnections";
 import { GemIcon } from "@/components/GemTipsSelector";
+import { RankIcon } from "@/components/RankStampEmblem";
 import {
   BookmarkIcon,
   ChatBubbleIcon,
   CheckCircleIcon,
   CheckIcon,
-  ExploreIcon,
   FavoriteIcon,
-  FlightIcon,
   HandshakeIcon,
-  PushPinIcon,
   ThumbUpIcon,
 } from "@/components/FieldIcons";
 
@@ -37,6 +35,7 @@ export function JournalFeedCard({
   index,
   locale = "en",
   ownerPinCount,
+  ownerCountryCount,
   connectionStatus = "none",
   isOwnPost = false,
   isRequestBusy = false,
@@ -51,6 +50,7 @@ export function JournalFeedCard({
   index: number;
   locale?: string;
   ownerPinCount?: number;
+  ownerCountryCount?: number;
   connectionStatus?: PinnerConnectionStatus;
   isOwnPost?: boolean;
   isRequestBusy?: boolean;
@@ -73,7 +73,7 @@ export function JournalFeedCard({
   const dateStr = formatShortDate(pin.visited_at || pin.created_at);
   const authorName = pin.owner_display_name || t("Fallback.pinner");
   const profileHref = pin.owner_id ? `/users/${pin.owner_id}` : null;
-  const rank = computeTravelerRank(ownerPinCount ?? 1);
+  const rank = computeTravelerRank(ownerPinCount ?? 1, ownerCountryCount);
   const rankLabel = t(`Pinners.${rank.labelKey}`);
   const initials =
     (pin.owner_display_name || "PS")
@@ -194,13 +194,7 @@ export function JournalFeedCard({
                 <span
                   className={`inline-flex shrink-0 items-center gap-1 rounded-[3px] px-1.5 py-0.5 font-typewriter text-[10px] font-bold uppercase leading-none tracking-wider tabular-nums ${rank.badgeClass}`}
                 >
-                  {rank.icon === "flight" ? (
-                    <FlightIcon className="h-3 w-3 shrink-0" />
-                  ) : rank.icon === "explore" ? (
-                    <ExploreIcon className="h-3 w-3 shrink-0" />
-                  ) : (
-                    <PushPinIcon className="h-3 w-3 shrink-0" />
-                  )}
+                  <RankIcon tier={rank.tier} className="h-3 w-3 shrink-0" />
                   <span>
                     {rankLabel} • {rank.count}
                   </span>

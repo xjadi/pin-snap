@@ -516,17 +516,184 @@ dialog::backdrop {
   box-shadow: 0 0 0 2px rgba(78, 168, 132, 0.28);
 }
 
-/* Traveler Rank Micro-Badges */
+/* Passport Milestones & Rank Certificate Utilities */
+.passport-guilloche {
+  background-image:
+    radial-gradient(
+      circle at 85% 20%,
+      rgba(30, 58, 95, 0.06) 0%,
+      transparent 45%
+    ),
+    repeating-linear-gradient(
+      45deg,
+      transparent 0px,
+      transparent 14px,
+      rgba(158, 42, 28, 0.03) 14px,
+      rgba(158, 42, 28, 0.03) 15px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0px,
+      transparent 14px,
+      rgba(30, 58, 95, 0.03) 14px,
+      rgba(30, 58, 95, 0.03) 15px
+    );
+}
+
+.dark .passport-guilloche {
+  background-image:
+    radial-gradient(
+      circle at 85% 20%,
+      rgba(111, 148, 204, 0.1) 0%,
+      transparent 45%
+    ),
+    repeating-linear-gradient(
+      45deg,
+      transparent 0px,
+      transparent 14px,
+      rgba(217, 91, 72, 0.055) 14px,
+      rgba(217, 91, 72, 0.055) 15px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0px,
+      transparent 14px,
+      rgba(111, 148, 204, 0.055) 14px,
+      rgba(111, 148, 204, 0.055) 15px
+    );
+}
+
+.ruler-ticks {
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(110, 93, 79, 0.4) 0px,
+    rgba(110, 93, 79, 0.4) 1px,
+    transparent 1px,
+    transparent 12px
+  );
+}
+
+.dark .ruler-ticks {
+  background-image: repeating-linear-gradient(
+    to right,
+    rgba(179, 164, 148, 0.35) 0px,
+    rgba(179, 164, 148, 0.35) 1px,
+    transparent 1px,
+    transparent 12px
+  );
+}
+
+.oct-stamp {
+  clip-path: polygon(
+    16% 0%,
+    84% 0%,
+    100% 16%,
+    100% 84%,
+    84% 100%,
+    16% 100%,
+    0% 84%,
+    0% 16%
+  );
+}
+
+/* 5-Tier Rank Ink Stamps */
+.ink-stamp-brown {
+  color: #8b6b4a;
+  border-color: #8b6b4a;
+  background-color: rgba(139, 107, 74, 0.06);
+}
+
+.dark .ink-stamp-brown {
+  color: #d6b289;
+  border-color: #c29b70;
+  background-color: rgba(194, 155, 112, 0.12);
+}
+
+.ink-stamp-navy {
+  color: #1e3a5f;
+  border-color: #1e3a5f;
+  background-color: rgba(30, 58, 95, 0.05);
+}
+
+.dark .ink-stamp-navy {
+  color: #8eb3e6;
+  border-color: #6f94cc;
+  background-color: rgba(111, 148, 204, 0.12);
+}
+
+.ink-stamp-green {
+  color: #1f5a3d;
+  border-color: #1f5a3d;
+  background-color: rgba(31, 90, 61, 0.05);
+}
+
+.dark .ink-stamp-green {
+  color: #6cc99b;
+  border-color: #4ea87e;
+  background-color: rgba(78, 168, 126, 0.12);
+}
+
+.ink-stamp-terracotta {
+  color: #9e2a1c;
+  border-color: #9e2a1c;
+  background-color: rgba(158, 42, 28, 0.05);
+}
+
+.dark .ink-stamp-terracotta {
+  color: #ec7e6c;
+  border-color: #d95b48;
+  background-color: rgba(217, 91, 72, 0.12);
+}
+
+.ink-stamp-gold {
+  color: #b8860b;
+  border-color: #b8860b;
+  background-image: linear-gradient(
+    135deg,
+    rgba(212, 175, 55, 0.18) 0%,
+    rgba(255, 244, 198, 0.34) 48%,
+    rgba(184, 134, 11, 0.16) 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 55, 0.25);
+}
+
+.dark .ink-stamp-gold {
+  color: #f0c95c;
+  border-color: #d4af37;
+  background-image: linear-gradient(
+    135deg,
+    rgba(212, 175, 55, 0.2) 0%,
+    rgba(245, 217, 126, 0.1) 50%,
+    rgba(184, 134, 11, 0.22) 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(240, 201, 92, 0.24);
+}
+
+.ink-stamp-locked {
+  color: #6e5d4f;
+  border-color: #c8b9a0;
+  border-style: dashed;
+  background-color: rgba(232, 222, 200, 0.35);
+}
+
+.dark .ink-stamp-locked {
+  color: #9f8f7e;
+  border-color: #473b2f;
+  border-style: dashed;
+  background-color: rgba(44, 36, 28, 0.55);
+}
+
+/* Traveler Rank Micro-Badges (5 Tiers) */
 .rank-badge-rookie {
-  background-color: #e8dec8;
-  border: 1px solid #2b2118;
-  color: #2b2118;
+  background-color: rgba(139, 107, 74, 0.12);
+  border: 1px solid #8b6b4a;
+  color: #6f5134;
 }
 
 .dark .rank-badge-rookie {
-  background-color: #352b20;
-  border-color: #b3a494;
-  color: #f4eee1;
+  background-color: rgba(194, 155, 112, 0.18);
+  border-color: #c29b70;
+  color: #e8cfa9;
 }
 
 .rank-badge-explorer {
@@ -541,6 +708,18 @@ dialog::backdrop {
   color: #dce8fa;
 }
 
+.rank-badge-pathfinder {
+  background-color: #e3efe8;
+  border: 1px solid #1f5a3d;
+  color: #1f5a3d;
+}
+
+.dark .rank-badge-pathfinder {
+  background-color: #183a2a;
+  border-color: #4ea87e;
+  color: #b7ebd1;
+}
+
 .rank-badge-nomad {
   background-color: #9e2a1c;
   border: 1px solid #7d1f14;
@@ -551,4 +730,26 @@ dialog::backdrop {
   background-color: #c74736;
   border-color: #e27868;
   color: #faf6ee;
+}
+
+.rank-badge-cartographer {
+  background-image: linear-gradient(
+    135deg,
+    #f8ecc2 0%,
+    #ebd282 55%,
+    #f5e3a4 100%
+  );
+  border: 1px solid #b8860b;
+  color: #6b4c00;
+}
+
+.dark .rank-badge-cartographer {
+  background-image: linear-gradient(
+    135deg,
+    rgba(184, 134, 11, 0.34) 0%,
+    rgba(212, 175, 55, 0.22) 55%,
+    rgba(160, 114, 10, 0.36) 100%
+  );
+  border-color: #d4af37;
+  color: #fae08c;
 }
