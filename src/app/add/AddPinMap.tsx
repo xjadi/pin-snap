@@ -41,6 +41,8 @@ export default function AddPinMap({
     country: string;
   } | null>(null);
   const [reverseLoading, setReverseLoading] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState("");
   const [photoMode, setPhotoMode] = useState<"upload" | "link">("upload");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -144,14 +146,94 @@ export default function AddPinMap({
 
   function pickResult(r: GeocodeResult) {
     setShowDropdown(false);
+    setLocationError(null);
     setQuery(r.displayName.split(",")[0]);
     setDraft({ lat: r.lat, lng: r.lng, city: r.city, country: r.country });
     flyNonceRef.current += 1;
     setFlyTo({ center: [r.lng, r.lat], zoom: 14, nonce: flyNonceRef.current });
   }
 
+  function handleDetectLocation() {
+    if (locating) return;
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      setLocationError(t("Add.locationUnsupported"));
+      return;
+    }
+
+    setLocating(true);
+    setLocationError(null);
+    setError(null);
+    setShowDropdown(false);
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        setLocating(false);
+        setLocationError(null);
+        setShowDropdown(false);
+
+        flyNonceRef.current += 1;
+        setFlyTo({
+          center: [longitude, latitude],
+          zoom: 15,
+          nonce: flyNonceRef.current,
+        });
+
+        if (relocating && active) {
+          const targetActive = active;
+          setReverseLoading(true);
+          const place = await reverseGeocode(latitude, longitude);
+          setReverseLoading(false);
+          setRelocating(false);
+          setActive({
+            ...targetActive,
+            lat: latitude,
+            lng: longitude,
+            city: place.city,
+            country: place.country,
+          });
+          return;
+        }
+
+        setDraft({ lat: latitude, lng: longitude, city: "", country: "" });
+        setReverseLoading(true);
+        const place = await reverseGeocode(latitude, longitude);
+        setDraft({
+          lat: latitude,
+          lng: longitude,
+          city: place.city,
+          country: place.country,
+        });
+        setReverseLoading(false);
+      },
+      (err) => {
+        setLocating(false);
+        switch (err.code) {
+          case err.PERMISSION_DENIED:
+            setLocationError(t("Add.locationDenied"));
+            break;
+          case err.POSITION_UNAVAILABLE:
+            setLocationError(t("Add.locationUnavailable"));
+            break;
+          case err.TIMEOUT:
+            setLocationError(t("Add.locationTimeout"));
+            break;
+          default:
+            setLocationError(t("Add.locationError"));
+            break;
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 12000,
+        maximumAge: 60000,
+      },
+    );
+  }
+
   async function handleMapClick(lng: number, lat: number) {
     setError(null);
+    setLocationError(null);
     if (relocating && active) {
       setReverseLoading(true);
       const place = await reverseGeocode(lat, lng);
@@ -368,37 +450,90 @@ export default function AddPinMap({
           className="scotch-tape absolute -bottom-2 -right-4 z-20 h-4 w-16 -rotate-45"
         />
 
-        {/* Overlaid Place-name search inside top of map */}
+        {/* Overlaid Place-name search & current location button inside top of map */}
         <div
           ref={searchBoxRef}
           className="absolute inset-x-4 top-4 z-30 mx-auto max-w-3xl"
         >
-          <div className="relative">
-            <svg
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden="true"
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <svg
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => results.length && setShowDropdown(true)}
+                placeholder={t("Add.searchPlaceholder")}
+                className="w-full rounded-lg border border-border bg-surface/95 py-2 pl-10 pr-4 text-sm text-ink shadow-sm backdrop-blur-xs outline-none focus:border-magenta focus:ring-2 focus:ring-magenta/20"
+              />
+              {searching && (
+                <span className="absolute right-3.5 top-1/2 -translate-y-1/2">
+                  <span className="inline-block h-2 w-2 animate-ping rounded-full bg-magenta" />
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleDetectLocation}
+              disabled={locating}
+              aria-label={locating ? t("Add.locating") : t("Add.useCurrentLocation")}
+              title={locating ? t("Add.locating") : t("Add.useCurrentLocation")}
+              className="font-typewriter inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface/95 px-3 py-2 text-xs font-bold text-ink shadow-sm backdrop-blur-xs transition hover:border-magenta hover:text-magenta focus-visible:border-magenta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-magenta/20 disabled:cursor-wait disabled:opacity-75"
             >
-              <circle cx="11" cy="11" r="8" />
-              <path d="m21 21-4.3-4.3" />
-            </svg>
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onFocus={() => results.length && setShowDropdown(true)}
-              placeholder={t("Add.searchPlaceholder")}
-              className="w-full rounded-lg border border-border bg-surface/95 py-2 pl-10 pr-4 text-sm text-ink shadow-sm backdrop-blur-xs outline-none focus:border-magenta focus:ring-2 focus:ring-magenta/20"
-            />
-            {searching && (
-              <span className="absolute right-3.5 top-1/2 -translate-y-1/2">
-                <span className="inline-block h-2 w-2 animate-ping rounded-full bg-magenta" />
+              {locating ? (
+                <span className="relative flex h-4 w-4 items-center justify-center" aria-hidden="true">
+                  <span className="absolute inline-flex h-3 w-3 animate-ping rounded-full bg-magenta/60" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-magenta" />
+                </span>
+              ) : (
+                <svg
+                  className="h-4 w-4 shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="7" />
+                  <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                </svg>
+              )}
+              <span className="hidden sm:inline">
+                {locating ? t("Add.locating") : t("Add.useCurrentLocation")}
               </span>
-            )}
+            </button>
           </div>
+
+          {locationError && (
+            <div
+              role="alert"
+              className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-danger/45 bg-surface/95 px-3 py-1.5 text-xs text-danger shadow-sm backdrop-blur-xs"
+            >
+              <span className="font-typewriter">{locationError}</span>
+              <button
+                type="button"
+                onClick={() => setLocationError(null)}
+                aria-label={t("Modal.close")}
+                className="shrink-0 rounded px-1 text-sm leading-none text-danger/80 transition hover:bg-danger/10 hover:text-danger"
+              >
+                ×
+              </button>
+            </div>
+          )}
 
           {showDropdown && results.length > 0 && (
             <ul className="mt-1 w-full overflow-hidden rounded-lg border border-border bg-surface py-1 shadow-lg">
@@ -640,6 +775,7 @@ export default function AddPinMap({
                 onClick={() => {
                   setDraft(null);
                   setError(null);
+                  setLocationError(null);
                   router.push("/");
                 }}
                 className="font-typewriter w-full rounded-lg border border-border bg-surface-2 px-4 py-2 text-xs font-bold uppercase tracking-widest text-ink transition hover:bg-kraft"
