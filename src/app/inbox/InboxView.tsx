@@ -68,17 +68,69 @@ interface InboxViewProps {
   locale?: string;
 }
 
+function isSameCalendarDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
 function formatChatClock(iso: string, locale: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const isToday = isSameCalendarDay(d, now);
+  const sameYear = d.getFullYear() === now.getFullYear();
   try {
-    return new Intl.DateTimeFormat(locale === "th" ? "th-TH" : "en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(d);
+    const timeStr = new Intl.DateTimeFormat(
+      locale === "th" ? "th-TH" : "en-GB",
+      {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      },
+    ).format(d);
+
+    if (isToday) return timeStr;
+
+    const dateStr = new Intl.DateTimeFormat(
+      locale === "th" ? "th-TH" : "en-GB",
+      sameYear
+        ? { day: "numeric", month: "short" }
+        : { day: "numeric", month: "short", year: "numeric" },
+    ).format(d);
+
+    return `${dateStr} • ${timeStr}`;
   } catch {
-    return iso.slice(11, 16);
+    return isToday ? iso.slice(11, 16) : `${iso.slice(0, 10)} • ${iso.slice(11, 16)}`;
+  }
+}
+
+function formatChatDayDivider(iso: string, locale: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  if (isSameCalendarDay(d, now)) {
+    return locale === "th" ? "วันนี้" : "TODAY";
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (isSameCalendarDay(d, yesterday)) {
+    return locale === "th" ? "เมื่อวาน" : "YESTERDAY";
+  }
+  const sameYear = d.getFullYear() === now.getFullYear();
+  try {
+    return new Intl.DateTimeFormat(
+      locale === "th" ? "th-TH" : "en-GB",
+      sameYear
+        ? { day: "numeric", month: "short" }
+        : { day: "numeric", month: "short", year: "numeric" },
+    )
+      .format(d)
+      .toUpperCase();
+  } catch {
+    return iso.slice(0, 10);
   }
 }
 
@@ -1982,30 +2034,60 @@ export default function InboxView({
                             {t("Inbox.emptyChatMessages")}
                           </div>
                         ) : (
-                          activePeer.messages.map((msg) => (
-                            <div
-                              key={msg.id}
-                              className={`flex flex-col ${
-                                msg.isMine ? "items-end" : "items-start"
-                              }`}
-                            >
-                              <div
-                                className={`max-w-[82%] whitespace-pre-wrap rounded-[10px] px-gutter-md py-gutter-sm font-body text-body-md ${
-                                  msg.isMine
-                                    ? "bg-primary text-on-primary"
-                                    : "border border-outline bg-surface-container-low text-on-surface"
-                                }`}
-                              >
-                                {msg.body}
+                          activePeer.messages.map((msg, idx) => {
+                            const msgDate = new Date(msg.createdAt);
+                            const prevMsg =
+                              idx > 0 ? activePeer.messages[idx - 1] : null;
+                            const prevDate = prevMsg
+                              ? new Date(prevMsg.createdAt)
+                              : null;
+                            const showDateDivider =
+                              !Number.isNaN(msgDate.getTime()) &&
+                              (!prevDate ||
+                                Number.isNaN(prevDate.getTime()) ||
+                                !isSameCalendarDay(msgDate, prevDate));
+
+                            return (
+                              <div key={msg.id} className="flex flex-col">
+                                {showDateDivider && (
+                                  <div className="my-gutter-xs flex items-center gap-gutter-sm">
+                                    <span className="h-px flex-1 border-t border-dashed border-outline" />
+                                    <time
+                                      suppressHydrationWarning
+                                      className="rounded-full border border-outline bg-surface-container-low px-gutter-sm py-0.5 font-label text-label-sm uppercase tracking-wider tabular-nums text-on-surface-variant"
+                                    >
+                                      {formatChatDayDivider(
+                                        msg.createdAt,
+                                        locale,
+                                      )}
+                                    </time>
+                                    <span className="h-px flex-1 border-t border-dashed border-outline" />
+                                  </div>
+                                )}
+                                <div
+                                  className={`flex flex-col ${
+                                    msg.isMine ? "items-end" : "items-start"
+                                  }`}
+                                >
+                                  <div
+                                    className={`max-w-[82%] whitespace-pre-wrap rounded-[10px] px-gutter-md py-gutter-sm font-body text-body-md ${
+                                      msg.isMine
+                                        ? "bg-primary text-on-primary"
+                                        : "border border-outline bg-surface-container-low text-on-surface"
+                                    }`}
+                                  >
+                                    {msg.body}
+                                  </div>
+                                  <time
+                                    suppressHydrationWarning
+                                    className="mt-1 font-label text-label-sm tabular-nums text-on-surface-variant"
+                                  >
+                                    {formatChatClock(msg.createdAt, locale)}
+                                  </time>
+                                </div>
                               </div>
-                              <time
-                                suppressHydrationWarning
-                                className="mt-1 font-label text-label-sm tabular-nums text-on-surface-variant"
-                              >
-                                {formatChatClock(msg.createdAt, locale)}
-                              </time>
-                            </div>
-                          ))
+                            );
+                          })
                         )}
                       </div>
 
