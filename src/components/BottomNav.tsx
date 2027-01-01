@@ -1,8 +1,16 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useAuth } from "@/components/AuthProvider";
+import { createClient } from "@/lib/supabase/client";
+import {
+  fetchUnreadDirectMessageCount,
+  INBOX_UNREAD_EVENT,
+  subscribeLocalDirectMessages,
+} from "@/lib/inboxData";
 import {
   AccountCircleNavIcon,
   AddIcon,
@@ -14,6 +22,51 @@ import {
 export function BottomNav() {
   const pathname = usePathname();
   const t = useTranslations("Nav");
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+  const supabase = useMemo(() => createClient(), []);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!userId) return;
+
+    let cancelled = false;
+    const refresh = () => {
+      void fetchUnreadDirectMessageCount(supabase, userId).then((count) => {
+        if (!cancelled) setUnreadCount(count);
+      });
+    };
+
+    refresh();
+
+    const channel = supabase
+      .channel(`inbox-badge:${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "direct_messages",
+          filter: `recipient_id=eq.${userId}`,
+        },
+        refresh,
+      )
+      .subscribe();
+
+    const handleCustom = () => refresh();
+    window.addEventListener(INBOX_UNREAD_EVENT, handleCustom);
+    const unsubscribeLocal = subscribeLocalDirectMessages(refresh);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(INBOX_UNREAD_EVENT, handleCustom);
+      unsubscribeLocal();
+      void supabase.removeChannel(channel);
+    };
+  }, [supabase, userId, pathname]);
+
+  const badgeCount = userId ? unreadCount : 0;
+  const badgeLabel = badgeCount > 99 ? "99+" : String(badgeCount);
 
   const isHome = pathname === "/";
   const isPinners =
@@ -89,6 +142,11 @@ export function BottomNav() {
         <Link
           href="/inbox"
           aria-current={isInbox ? "page" : undefined}
+          aria-label={
+            badgeCount > 0
+              ? t("inboxUnreadLabel", { count: badgeCount })
+              : t("inbox")
+          }
           className={itemClass(isInbox)}
         >
           {isInbox && (
@@ -97,7 +155,17 @@ export function BottomNav() {
               aria-hidden="true"
             />
           )}
-          <MailNavIcon filled={isInbox} className="h-[22px] w-[22px]" />
+          <span className="relative inline-flex items-center justify-center">
+            <MailNavIcon filled={isInbox} className="h-[22px] w-[22px]" />
+            {badgeCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -right-2.5 -top-1.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-primary px-1 font-label text-[10px] font-bold leading-none text-on-primary ring-2 ring-surface-container tabular-nums"
+              >
+                {badgeLabel}
+              </span>
+            )}
+          </span>
           <span className="font-body text-body-sm">{t("inbox")}</span>
         </Link>
 

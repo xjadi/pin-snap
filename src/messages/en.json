@@ -8,6 +8,7 @@
     "search": "Search",
     "newPin": "New Pin",
     "inbox": "Inbox",
+    "inboxUnreadLabel": "{count, plural, one {Inbox, # unread message} other {Inbox, # unread messages}}",
     "settings": "Settings",
     "people": "People",
     "pinners": "Pinner",
