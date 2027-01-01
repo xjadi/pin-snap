@@ -889,6 +889,38 @@ export async function sendDirectMessage(
   };
 }
 
+export const INBOX_UNREAD_EVENT = "pinsnap:inbox-unread-changed";
+
+export function notifyInboxUnreadChanged(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(INBOX_UNREAD_EVENT));
+}
+
+export async function fetchUnreadDirectMessageCount(
+  supabase: SupabaseClient<Database>,
+  currentUserId: string,
+): Promise<number> {
+  if (!currentUserId) return 0;
+
+  const res = await supabase
+    .from("direct_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("recipient_id", currentUserId)
+    .is("read_at", null);
+
+  if (!res.error) {
+    return typeof res.count === "number" ? res.count : 0;
+  }
+
+  if (isMissingInboxTableError(res.error)) {
+    return readLocalDirectMessages(currentUserId).filter(
+      (m) => m.recipient_id === currentUserId && !m.read_at,
+    ).length;
+  }
+
+  return 0;
+}
+
 export async function markDirectMessagesRead(
   supabase: SupabaseClient<Database>,
   currentUserId: string,
@@ -910,6 +942,7 @@ export async function markDirectMessagesRead(
   const res = await query;
 
   if (!res.error) {
+    notifyInboxUnreadChanged();
     return { ok: true, usedFallback: false };
   }
 
@@ -928,6 +961,7 @@ export async function markDirectMessagesRead(
       });
       writeLocalDirectMessages(currentUserId, updated);
     }
+    notifyInboxUnreadChanged();
     return { ok: true, usedFallback: true };
   }
 
