@@ -54,6 +54,7 @@ export interface Database {
           id: string;
           user_id: string;
           photo_url: string;
+          photo_urls: string[];
           lat: number;
           lng: number;
           city: string;
@@ -70,6 +71,7 @@ export interface Database {
           id?: string;
           user_id: string;
           photo_url: string;
+          photo_urls?: string[];
           lat: number;
           lng: number;
           city?: string;
@@ -85,6 +87,7 @@ export interface Database {
           id?: string;
           user_id?: string;
           photo_url?: string;
+          photo_urls?: string[];
           lat?: number;
           lng?: number;
           city?: string;

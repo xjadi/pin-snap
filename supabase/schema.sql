@@ -527,6 +527,31 @@ exception when others then
   null;
 end $$;
 
+-- =====================================================================
+-- Migration: Multi-photo pins (up to 5 photos per pin)
+-- Keeps `photo_url` as the cover (first) photo for backward compatibility
+-- and stores the full ordered list in `photo_urls`. Safe to re-run.
+-- =====================================================================
+alter table public.pins
+  add column if not exists photo_urls text[] not null default '{}';
+
+update public.pins
+  set photo_urls = array[photo_url]
+  where coalesce(array_length(photo_urls, 1), 0) = 0
+    and photo_url is not null
+    and photo_url <> '';
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'pins_photo_urls_max_check'
+  ) then
+    alter table public.pins
+      add constraint pins_photo_urls_max_check
+      check (coalesce(array_length(photo_urls, 1), 0) <= 5);
+  end if;
+end $$;
+
 
 
 

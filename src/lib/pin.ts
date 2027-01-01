@@ -1,6 +1,9 @@
+export const MAX_PIN_PHOTOS = 5;
+
 export interface MapPin {
   id: string;
   photo_url: string;
+  photo_urls?: string[];
   lat: number;
   lng: number;
   city: string;
@@ -15,6 +18,26 @@ export interface MapPin {
   tags: string | null;
   is_hidden_gem: boolean;
   gem_tips: string[];
+}
+
+/**
+ * Return the ordered, non-empty list of photo URLs for a pin (max 5).
+ * Always falls back to `[pin.photo_url]` for legacy single-photo pins.
+ */
+export function getPinPhotos(
+  pin: Pick<MapPin, "photo_url" | "photo_urls">,
+): string[] {
+  const fromArray = Array.isArray(pin.photo_urls)
+    ? pin.photo_urls.map((u) => (u ?? "").trim()).filter(Boolean)
+    : [];
+  const merged = fromArray.length > 0 ? fromArray : pin.photo_url ? [pin.photo_url.trim()] : [];
+  const deduped: string[] = [];
+  for (const url of merged) {
+    if (!url || deduped.includes(url)) continue;
+    deduped.push(url);
+    if (deduped.length >= MAX_PIN_PHOTOS) break;
+  }
+  return deduped;
 }
 
 export interface GemTipPreset {
