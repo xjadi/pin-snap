@@ -4,16 +4,23 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import {
-  importPhotoFromUrl,
-  isManagedPhotoUrl,
-  uploadPinPhoto,
-  validatePhotoFile,
-} from "@/lib/uploadPinPhoto";
-import { formatCoordinates, formatGemTip, type MapPin } from "@/lib/pin";
+  formatCoordinates,
+  formatGemTip,
+  getPinPhotos,
+  type MapPin,
+} from "@/lib/pin";
 import { GemIcon, GemTipsSelector } from "@/components/GemTipsSelector";
+import {
+  createExistingPhotoDrafts,
+  PinPhotoUploader,
+  resolvePhotoDrafts,
+  revokePhotoDrafts,
+  type PhotoDraftItem,
+} from "@/components/PinPhotoUploader";
 
 export interface PinEditPatch {
   photo_url: string;
+  photo_urls?: string[];
   lat: number;
   lng: number;
   city: string;
@@ -50,10 +57,14 @@ export default function PinDetailModal({
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [photoUrl, setPhotoUrl] = useState(pin.photo_url);
-  const [photoMode, setPhotoMode] = useState<"upload" | "link">("link");
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const photos = getPinPhotos(pin);
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const safePhotoIndex = activePhotoIndex < photos.length ? activePhotoIndex : 0;
+  const activePhotoUrl = photos[safePhotoIndex] ?? pin.photo_url;
+  const [photoItems, setPhotoItems] = useState<PhotoDraftItem[]>(() =>
+    createExistingPhotoDrafts(photos),
+  );
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [title, setTitle] = useState(pin.title ?? "");
   const [visitedAt, setVisitedAt] = useState(pin.visited_at ?? "");
@@ -75,46 +86,44 @@ export default function PinDetailModal({
   }, [onClose]);
 
   async function saveFull() {
-    setSaving(true);
-    setFormError(null);
-
-    // Resolve the photo source: a newly-uploaded file, or the pasted URL
-    // (which defaults to the pin's existing URL).
-    let finalPhotoUrl = photoUrl.trim();
-    if (photoMode === "upload" && photoFile) {
-      const v = validatePhotoFile(photoFile);
-      if (!v.ok) {
-        setSaving(false);
-        setFormError(
-          v.reason === "size" ? t("Add.photoTooLarge") : t("Add.photoInvalidType"),
-        );
-        return;
-      }
-      try {
-        finalPhotoUrl = await uploadPinPhoto(photoFile);
-      } catch {
-        setSaving(false);
-        setFormError(t("Errors.couldNotUploadPhoto"));
-        return;
-      }
-    } else if (photoMode === "link" && finalPhotoUrl) {
-      // Auto-import an external link into Drive so the stored URL is stable.
-      // (Skip if it's already our own /api/photo URL or the unchanged
-      // existing URL.)
-      const unchanged = finalPhotoUrl === pin.photo_url;
-      if (!unchanged && !isManagedPhotoUrl(finalPhotoUrl)) {
-        try {
-          finalPhotoUrl = await importPhotoFromUrl(finalPhotoUrl);
-        } catch {
-          setSaving(false);
-          setFormError(t("Errors.linkImportFailed"));
-          return;
-        }
-      }
+    if (photoItems.length === 0) {
+      setFormError(t("Add.choosePhotoFirst"));
+      return;
     }
 
+    setSaving(true);
+    setFormError(null);
+    setUploadStatus(null);
+
+    let finalPhotoUrls: string[] = [];
+    try {
+      finalPhotoUrls = await resolvePhotoDrafts(photoItems, {
+        onProgress: ({ phase, current, total }) => {
+          setUploadStatus(
+            phase === "upload"
+              ? t("Add.uploadingProgress", { current, total })
+              : t("Add.importingProgress", { current, total }),
+          );
+        },
+      });
+    } catch {
+      setSaving(false);
+      setUploadStatus(null);
+      setFormError(t("Errors.couldNotUploadPhoto"));
+      return;
+    }
+
+    if (finalPhotoUrls.length === 0) {
+      setSaving(false);
+      setUploadStatus(null);
+      setFormError(t("Add.choosePhotoFirst"));
+      return;
+    }
+
+    setUploadStatus(null);
     await onSave?.({
-      photo_url: finalPhotoUrl,
+      photo_url: finalPhotoUrls[0],
+      photo_urls: finalPhotoUrls,
       lat: pin.lat,
       lng: pin.lng,
       city: city.trim(),
@@ -126,29 +135,10 @@ export default function PinDetailModal({
       is_hidden_gem: isHiddenGem,
       gem_tips: isHiddenGem ? gemTips : [],
     });
+    revokePhotoDrafts(photoItems);
     setSaving(false);
     setEditing(false);
-  }
-
-  function handleFileChange(file: File | null) {
-    if (photoPreview) URL.revokeObjectURL(photoPreview);
-    if (!file) {
-      setPhotoFile(null);
-      setPhotoPreview(null);
-      return;
-    }
-    const v = validatePhotoFile(file);
-    if (!v.ok) {
-      setFormError(
-        v.reason === "size" ? t("Add.photoTooLarge") : t("Add.photoInvalidType"),
-      );
-      setPhotoFile(null);
-      setPhotoPreview(null);
-      return;
-    }
-    setFormError(null);
-    setPhotoFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
+    setActivePhotoIndex(0);
   }
 
   async function handleDelete() {
@@ -160,10 +150,10 @@ export default function PinDetailModal({
   }
 
   function startEdit() {
-    setPhotoUrl(pin.photo_url);
-    setPhotoMode("link");
-    handleFileChange(null);
+    revokePhotoDrafts(photoItems);
+    setPhotoItems(createExistingPhotoDrafts(getPinPhotos(pin)));
     setFormError(null);
+    setUploadStatus(null);
     setTitle(pin.title ?? "");
     setVisitedAt(pin.visited_at ?? "");
     setTags(pin.tags ?? "");
@@ -176,19 +166,25 @@ export default function PinDetailModal({
   }
 
   function cancelEdit() {
+    revokePhotoDrafts(photoItems);
+    setPhotoItems(createExistingPhotoDrafts(getPinPhotos(pin)));
     setEditing(false);
     setNotes(pin.notes);
-    setPhotoMode("link");
-    handleFileChange(null);
     setFormError(null);
+    setUploadStatus(null);
   }
 
-  // Revoke any pending object URL when the modal unmounts.
+  // Revoke any pending object URLs when the modal unmounts.
+  const photoItemsRef = useRef<PhotoDraftItem[]>(photoItems);
+  useEffect(() => {
+    photoItemsRef.current = photoItems;
+  }, [photoItems]);
+
   useEffect(() => {
     return () => {
-      if (photoPreview) URL.revokeObjectURL(photoPreview);
+      revokePhotoDrafts(photoItemsRef.current);
     };
-  }, [photoPreview]);
+  }, []);
 
   const tagList = (pin.tags ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const inputClass =
@@ -228,17 +224,70 @@ export default function PinDetailModal({
               aria-hidden
               className="scotch-tape absolute left-1/2 top-2 z-10 h-5 w-24 -translate-x-1/2 -rotate-1"
             />
-            <div className="polaroid overflow-hidden">
+            <div className="polaroid relative overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={pin.photo_url}
+                src={activePhotoUrl}
                 alt={pin.title ?? "pin"}
                 className="max-h-[44vh] w-full object-cover"
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).style.opacity = "0.2";
                 }}
               />
+
+              {photos.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActivePhotoIndex((i) => (i - 1 + photos.length) % photos.length)
+                    }
+                    aria-label={t("Modal.prevPhoto")}
+                    className="absolute left-2 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-surface/90 text-sm font-bold text-ink shadow transition hover:bg-surface"
+                  >
+                    ‹
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActivePhotoIndex((i) => (i + 1) % photos.length)
+                    }
+                    aria-label={t("Modal.nextPhoto")}
+                    className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-border bg-surface/90 text-sm font-bold text-ink shadow transition hover:bg-surface"
+                  >
+                    ›
+                  </button>
+                  <span className="font-typewriter absolute bottom-2 right-2 rounded-full bg-ink/80 px-2.5 py-0.5 text-[10px] font-bold text-paper tabular-nums backdrop-blur-xs">
+                    {safePhotoIndex + 1} / {photos.length}
+                  </span>
+                </>
+              )}
             </div>
+
+            {photos.length > 1 && (
+              <div className="mt-2.5 flex items-center justify-center gap-2 overflow-x-auto pb-1">
+                {photos.map((url, idx) => (
+                  <button
+                    key={`${url}-${idx}`}
+                    type="button"
+                    onClick={() => setActivePhotoIndex(idx)}
+                    aria-label={`${idx + 1} / ${photos.length}`}
+                    className={`h-11 w-11 shrink-0 cursor-pointer overflow-hidden rounded border-2 transition ${
+                      idx === safePhotoIndex
+                        ? "border-magenta ring-1 ring-magenta/40"
+                        : "border-border opacity-70 hover:opacity-100"
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               onClick={onClose}
               aria-label={t("Modal.close")}
@@ -292,80 +341,14 @@ export default function PinDetailModal({
 
           {editing && fullEdit ? (
             <div className="space-y-4">
-              {/* Photo — link mode (prefilled) or upload a replacement */}
-              {photoMode === "link" ? (
-                <div>
-                  <label className={labelClass}>
-                    {t("Add.photoLink")}
-                    <input
-                      type="url"
-                      required
-                      value={photoUrl}
-                      onChange={(e) => setPhotoUrl(e.target.value)}
-                      placeholder={t("Add.photoPlaceholder")}
-                      className={inputClass}
-                    />
-                  </label>
-                  {photoUrl && (
-                    <div className="mt-2 overflow-hidden rounded-lg border border-border">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={photoUrl}
-                        alt="preview"
-                        className="max-h-48 w-full object-cover"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).style.opacity = "0.2";
-                        }}
-                      />
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setPhotoMode("upload")}
-                    className="font-typewriter mt-1 text-xs font-bold text-magenta hover:underline"
-                  >
-                    {t("Add.useUploadInstead")}
-                  </button>
-                </div>
-              ) : (
-                <div>
-                  <span className={labelClass}>{t("Add.uploadPhoto")}</span>
-                  <label className="mt-1 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-border bg-surface-2 px-4 py-6 text-center transition hover:border-magenta/50">
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/gif"
-                      className="hidden"
-                      onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
-                    />
-                    {photoPreview ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={photoPreview}
-                        alt="preview"
-                        className="max-h-48 w-full rounded object-cover"
-                      />
-                    ) : (
-                      <>
-                        <span className="text-3xl" aria-hidden>📷</span>
-                        <span className="text-sm font-medium">{t("Add.chooseFile")}</span>
-                        <span className="font-typewriter text-xs text-ink-muted">
-                          JPG · PNG · WebP · GIF — max 5MB
-                        </span>
-                      </>
-                    )}
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPhotoMode("link");
-                      handleFileChange(null);
-                    }}
-                    className="font-typewriter mt-1 text-xs font-bold text-magenta hover:underline"
-                  >
-                    {t("Add.orPasteLink")}
-                  </button>
-                </div>
-              )}
+              {/* Multi-photo uploader (max 5 photos) */}
+              <PinPhotoUploader
+                items={photoItems}
+                onChange={setPhotoItems}
+                onError={setFormError}
+                disabled={saving}
+                compact
+              />
               {formError && (
                 <p className="rounded-lg bg-danger/10 p-3 text-sm text-danger">
                   {formError}
@@ -526,7 +509,7 @@ export default function PinDetailModal({
                     disabled={saving}
                     className="font-typewriter rounded-md border-2 border-ink bg-magenta px-4 py-2 text-xs font-bold uppercase tracking-wider text-white shadow-[2px_2px_0px_var(--ink)] hover:opacity-90 disabled:opacity-60"
                   >
-                    {saving ? t("Modal.saving") : t("Modal.save")}
+                    {saving ? uploadStatus ?? t("Modal.saving") : t("Modal.save")}
                   </button>
                   <button
                     onClick={cancelEdit}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { MapPin } from "@/lib/pin";
+import { getPinPhotos, type MapPin } from "@/lib/pin";
 
 export function PolaroidCard({
   pin,
@@ -21,6 +21,7 @@ export function PolaroidCard({
   const rotation = rotations[index % rotations.length];
   const tapeRotation = index % 2 === 0 ? "-rotate-2" : "rotate-2";
   const dateStamp = formatCardDate(pin.visited_at || pin.created_at);
+  const photoCount = getPinPhotos(pin).length;
 
   return (
     <button
@@ -44,6 +45,11 @@ export function PolaroidCard({
             (e.currentTarget as HTMLImageElement).style.opacity = "0.2";
           }}
         />
+        {photoCount > 1 && (
+          <span className="font-typewriter absolute left-1.5 top-1.5 rounded-full bg-ink/80 px-2 py-0.5 text-[10px] font-bold text-paper tabular-nums backdrop-blur-xs">
+            📷 {photoCount}
+          </span>
+        )}
         {dateStamp && (
           <span className="font-typewriter absolute bottom-1.5 right-1.5 rounded-xs bg-ink/75 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-paper backdrop-blur-xs">
             {dateStamp}

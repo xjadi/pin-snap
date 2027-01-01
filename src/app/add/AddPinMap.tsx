@@ -6,16 +6,16 @@ import { useTranslations } from "next-intl";
 import MapView from "@/components/MapView";
 import PinDetailModal, { type PinEditPatch } from "@/components/PinDetailModal";
 import { GemTipsSelector } from "@/components/GemTipsSelector";
+import {
+  PinPhotoUploader,
+  resolvePhotoDrafts,
+  revokePhotoDrafts,
+  type PhotoDraftItem,
+} from "@/components/PinPhotoUploader";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/AuthProvider";
 import { usePinMutations } from "@/lib/usePinMutations";
 import { reverseGeocode, searchPlace, type GeocodeResult } from "@/lib/geocode";
-import {
-  importPhotoFromUrl,
-  isManagedPhotoUrl,
-  uploadPinPhoto,
-  validatePhotoFile,
-} from "@/lib/uploadPinPhoto";
 import type { MapPin } from "@/lib/pin";
 
 export default function AddPinMap({
@@ -43,10 +43,8 @@ export default function AddPinMap({
   const [reverseLoading, setReverseLoading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
-  const [photoUrl, setPhotoUrl] = useState("");
-  const [photoMode, setPhotoMode] = useState<"upload" | "link">("upload");
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoItems, setPhotoItems] = useState<PhotoDraftItem[]>([]);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [visitedAt, setVisitedAt] = useState("");
   const [tags, setTags] = useState("");
@@ -109,40 +107,16 @@ export default function AddPinMap({
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  const photoItemsRef = useRef<PhotoDraftItem[]>(photoItems);
+  useEffect(() => {
+    photoItemsRef.current = photoItems;
+  }, [photoItems]);
+
   useEffect(() => {
     return () => {
-      if (photoPreview) URL.revokeObjectURL(photoPreview);
+      revokePhotoDrafts(photoItemsRef.current);
     };
-  }, [photoPreview]);
-
-  function handleFileChange(file: File | null) {
-    if (photoPreview) URL.revokeObjectURL(photoPreview);
-    if (!file) {
-      setPhotoFile(null);
-      setPhotoPreview(null);
-      return;
-    }
-    const v = validatePhotoFile(file);
-    if (!v.ok) {
-      setError(v.reason === "size" ? t("Add.photoTooLarge") : t("Add.photoInvalidType"));
-      setPhotoFile(null);
-      setPhotoPreview(null);
-      return;
-    }
-    setError(null);
-    setPhotoFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
-  }
-
-  function switchPhotoMode(mode: "upload" | "link") {
-    setPhotoMode(mode);
-    setError(null);
-    if (mode === "upload") {
-      setPhotoUrl("");
-    } else {
-      handleFileChange(null);
-    }
-  }
+  }, []);
 
   function pickResult(r: GeocodeResult) {
     setShowDropdown(false);
@@ -264,46 +238,42 @@ export default function AddPinMap({
       return;
     }
 
-    let finalPhotoUrl = photoUrl.trim();
-    if (photoMode === "upload") {
-      if (!photoFile) {
-        setError(t("Add.choosePhotoFirst"));
-        return;
-      }
-      const v = validatePhotoFile(photoFile);
-      if (!v.ok) {
-        setError(v.reason === "size" ? t("Add.photoTooLarge") : t("Add.photoInvalidType"));
-        return;
-      }
-      setSaving(true);
-      setError(null);
-      try {
-        finalPhotoUrl = await uploadPinPhoto(photoFile);
-      } catch {
-        setSaving(false);
-        setError(t("Errors.couldNotUploadPhoto"));
-        return;
-      }
-    } else {
-      if (!finalPhotoUrl) {
-        setError(t("Add.choosePhotoFirst"));
-        return;
-      }
-      if (!isManagedPhotoUrl(finalPhotoUrl)) {
-        setSaving(true);
-        setError(null);
-        try {
-          finalPhotoUrl = await importPhotoFromUrl(finalPhotoUrl);
-        } catch {
-          setSaving(false);
-          setError(t("Errors.linkImportFailed"));
-          return;
-        }
-      }
+    if (photoItems.length === 0) {
+      setError(t("Add.choosePhotoFirst"));
+      return;
     }
 
     setSaving(true);
     setError(null);
+    setUploadStatus(null);
+
+    let finalPhotoUrls: string[] = [];
+    try {
+      finalPhotoUrls = await resolvePhotoDrafts(photoItems, {
+        onProgress: ({ phase, current, total }) => {
+          setUploadStatus(
+            phase === "upload"
+              ? t("Add.uploadingProgress", { current, total })
+              : t("Add.importingProgress", { current, total }),
+          );
+        },
+      });
+    } catch {
+      setSaving(false);
+      setUploadStatus(null);
+      setError(t("Errors.couldNotUploadPhoto"));
+      return;
+    }
+
+    if (finalPhotoUrls.length === 0) {
+      setSaving(false);
+      setUploadStatus(null);
+      setError(t("Add.choosePhotoFirst"));
+      return;
+    }
+
+    setUploadStatus(null);
+    const coverPhotoUrl = finalPhotoUrls[0];
 
     const {
       data: { user: currentUser },
@@ -318,7 +288,8 @@ export default function AddPinMap({
       .from("pins")
       .insert({
         user_id: currentUser.id,
-        photo_url: finalPhotoUrl,
+        photo_url: coverPhotoUrl,
+        photo_urls: finalPhotoUrls,
         lat: draft.lat,
         lng: draft.lng,
         city: draft.city,
@@ -331,9 +302,44 @@ export default function AddPinMap({
         gem_tips: isHiddenGem ? gemTips : [],
       })
       .select(
-        "id, photo_url, lat, lng, city, country, notes, created_at, user_id, title, visited_at, tags, is_hidden_gem, gem_tips",
+        "id, photo_url, photo_urls, lat, lng, city, country, notes, created_at, user_id, title, visited_at, tags, is_hidden_gem, gem_tips",
       )
       .single();
+
+    // Fallback if `photo_urls` migration hasn't run yet.
+    if (
+      insertRes.error &&
+      (insertRes.error.code === "42703" ||
+        insertRes.error.code === "PGRST204" ||
+        insertRes.error.message.includes("photo_urls"))
+    ) {
+      const gemOnly = await supabase
+        .from("pins")
+        .insert({
+          user_id: currentUser.id,
+          photo_url: coverPhotoUrl,
+          lat: draft.lat,
+          lng: draft.lng,
+          city: draft.city,
+          country: draft.country,
+          notes: notes.trim(),
+          title: title.trim() || null,
+          visited_at: visitedAt || null,
+          tags: tags.trim() || null,
+          is_hidden_gem: isHiddenGem,
+          gem_tips: isHiddenGem ? gemTips : [],
+        })
+        .select(
+          "id, photo_url, lat, lng, city, country, notes, created_at, user_id, title, visited_at, tags, is_hidden_gem, gem_tips",
+        )
+        .single();
+      insertRes = {
+        ...gemOnly,
+        data: gemOnly.data
+          ? { ...gemOnly.data, photo_urls: finalPhotoUrls }
+          : null,
+      } as typeof insertRes;
+    }
 
     // Fallback for pre-migration DB
     if (
@@ -347,7 +353,7 @@ export default function AddPinMap({
         .from("pins")
         .insert({
           user_id: currentUser.id,
-          photo_url: finalPhotoUrl,
+          photo_url: coverPhotoUrl,
           lat: draft.lat,
           lng: draft.lng,
           city: draft.city,
@@ -364,7 +370,12 @@ export default function AddPinMap({
       insertRes = {
         ...legacy,
         data: legacy.data
-          ? { ...legacy.data, is_hidden_gem: isHiddenGem, gem_tips: gemTips }
+          ? {
+              ...legacy.data,
+              photo_urls: finalPhotoUrls,
+              is_hidden_gem: isHiddenGem,
+              gem_tips: gemTips,
+            }
           : null,
       } as typeof insertRes;
     }
@@ -383,8 +394,14 @@ export default function AddPinMap({
       .single();
 
     const data = insertRes.data;
+    const savedUrls =
+      Array.isArray(data.photo_urls) && data.photo_urls.length > 0
+        ? data.photo_urls
+        : finalPhotoUrls;
     const newPin: MapPin = {
       ...data,
+      photo_url: savedUrls[0] ?? data.photo_url,
+      photo_urls: savedUrls,
       owner_id: data.user_id,
       owner_display_name: profile?.display_name ?? t("Fallback.pinner"),
       owner_avatar_url: profile?.avatar_url ?? "",
@@ -395,11 +412,10 @@ export default function AddPinMap({
       gem_tips: Array.isArray(data.gem_tips) ? data.gem_tips : [],
     };
 
+    revokePhotoDrafts(photoItems);
     setPins((prev) => [newPin, ...prev]);
     setDraft(null);
-    handleFileChange(null);
-    setPhotoMode("upload");
-    setPhotoUrl("");
+    setPhotoItems([]);
     setTitle("");
     setVisitedAt("");
     setTags("");
@@ -617,86 +633,13 @@ export default function AddPinMap({
         />
 
         <div className="grid gap-5 lg:grid-cols-[1fr_1.15fr_1.1fr]">
-          {/* Col 1: Upload Photo Polaroid Box */}
-          <div>
-            <span className={labelClass}>{t("Add.uploadPhoto")}</span>
-            {photoMode === "upload" ? (
-              <div className="mt-1.5 flex min-h-[218px] flex-col items-center justify-center rounded-lg border border-dashed border-kraft-line bg-surface-2/40 p-4 text-center">
-                <label className="cursor-pointer">
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    className="hidden"
-                    onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
-                  />
-                  <div className="polaroid relative mx-auto w-36 -rotate-1 p-1.5">
-                    <div
-                      aria-hidden
-                      className="scotch-tape absolute -top-2.5 left-1/2 z-10 h-4 w-12 -translate-x-1/2"
-                    />
-                    {photoPreview ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={photoPreview}
-                        alt="preview"
-                        className="aspect-square w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex aspect-square w-full flex-col items-center justify-center gap-1.5 bg-surface-2 px-2 text-ink-muted">
-                        <span className="text-2xl text-magenta" aria-hidden>
-                          📷
-                        </span>
-                        <span className="font-typewriter text-[10px] font-bold uppercase tracking-wider">
-                          {t("Add.chooseFile")}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => switchPhotoMode("link")}
-                  className="mt-3 text-xs text-ink-muted underline hover:text-magenta"
-                >
-                  ({t("Add.orPasteLink")})
-                </button>
-              </div>
-            ) : (
-              <div className="mt-1.5 flex min-h-[218px] flex-col justify-between rounded-lg border border-dashed border-kraft-line bg-surface-2/40 p-4">
-                <div>
-                  <input
-                    type="url"
-                    required
-                    value={photoUrl}
-                    onChange={(e) => setPhotoUrl(e.target.value)}
-                    placeholder={t("Add.photoPlaceholder")}
-                    className={inputClass}
-                  />
-                  {photoUrl && (
-                    <div className="polaroid mt-3 overflow-hidden">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={photoUrl}
-                        alt="preview"
-                        className="max-h-32 w-full object-cover"
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).style.opacity = "0.2";
-                        }}
-                      />
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => switchPhotoMode("upload")}
-                  className="mt-3 text-xs text-ink-muted underline hover:text-magenta"
-                >
-                  ({t("Add.useUploadInstead")})
-                </button>
-              </div>
-            )}
-          </div>
+          {/* Col 1: Multi-Photo Uploader (max 5 photos) */}
+          <PinPhotoUploader
+            items={photoItems}
+            onChange={setPhotoItems}
+            onError={setError}
+            disabled={saving}
+          />
 
           {/* Col 2: Title, Date Visited, Tags */}
           <div className="space-y-3.5">
@@ -762,9 +705,7 @@ export default function AddPinMap({
                 }`}
               >
                 {saving
-                  ? photoMode === "link" && !isManagedPhotoUrl(photoUrl.trim())
-                    ? t("Add.importing")
-                    : t("Add.saving")
+                  ? uploadStatus ?? t("Add.saving")
                   : isHiddenGem
                     ? `💎 ${t("HiddenGem.pinGemCta").replace("+ ", "")}`
                     : t("Add.save")}

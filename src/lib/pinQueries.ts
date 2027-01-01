@@ -5,6 +5,7 @@ import type { MapPin } from "@/lib/pin";
 type RawPinRow = {
   id: string;
   photo_url: string;
+  photo_urls?: string[] | null;
   lat: number;
   lng: number;
   city: string;
@@ -21,6 +22,9 @@ type RawPinRow = {
 };
 
 const FULL_SELECT =
+  "id, photo_url, photo_urls, lat, lng, city, country, notes, created_at, user_id, title, visited_at, tags, is_hidden_gem, gem_tips, profiles!inner ( display_name, avatar_url )";
+
+const GEM_SELECT =
   "id, photo_url, lat, lng, city, country, notes, created_at, user_id, title, visited_at, tags, is_hidden_gem, gem_tips, profiles!inner ( display_name, avatar_url )";
 
 const LEGACY_SELECT =
@@ -31,9 +35,16 @@ export function mapPinRow(
   fallbackName: string,
   fallbackAvatar = "",
 ): MapPin {
+  const normalizedPhotos =
+    Array.isArray(row.photo_urls) && row.photo_urls.length > 0
+      ? row.photo_urls.filter(Boolean)
+      : row.photo_url
+        ? [row.photo_url]
+        : [];
   return {
     id: row.id,
-    photo_url: row.photo_url,
+    photo_url: normalizedPhotos[0] ?? row.photo_url,
+    photo_urls: normalizedPhotos,
     lat: row.lat,
     lng: row.lng,
     city: row.city ?? "",
@@ -52,8 +63,8 @@ export function mapPinRow(
 }
 
 /**
- * Fetch pins with graceful fallback if the Hidden Gem migration columns
- * (`is_hidden_gem`, `gem_tips`) haven't been applied in Supabase yet.
+ * Fetch pins with graceful fallback if optional migration columns
+ * (`photo_urls`, `is_hidden_gem`, `gem_tips`) haven't been applied in Supabase yet.
  * Also strips hidden gems for guests on the app layer as defense-in-depth.
  */
 export async function fetchPins(
@@ -72,6 +83,21 @@ export async function fetchPins(
   if (opts.userId) q = q.eq("user_id", opts.userId);
 
   let res = await q;
+
+  // Fallback if `photo_urls` migration hasn't run yet.
+  if (
+    res.error &&
+    (res.error.code === "42703" ||
+      res.error.code === "PGRST204" ||
+      res.error.message.includes("photo_urls"))
+  ) {
+    let gemQ = supabase
+      .from("pins")
+      .select(GEM_SELECT)
+      .order("created_at", { ascending: false });
+    if (opts.userId) gemQ = gemQ.eq("user_id", opts.userId);
+    res = (await gemQ) as unknown as typeof res;
+  }
 
   // Fallback for pre-migration DB where is_hidden_gem/gem_tips don't exist yet.
   if (

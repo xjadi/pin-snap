@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { formatGemTip, type MapPin } from "@/lib/pin";
+import { formatGemTip, getPinPhotos, type MapPin } from "@/lib/pin";
 import {
   computeTravelerRank,
   type PinnerConnectionStatus,
@@ -65,6 +65,7 @@ export function JournalFeedCard({
   const [liked, setLiked] = useState(false);
   const [localSaved, setLocalSaved] = useState(false);
   const saved = typeof isSaved === "boolean" ? isSaved : localSaved;
+  const photoCount = getPinPhotos(pin).length;
 
   const location =
     [pin.city, pin.country].filter(Boolean).join(", ") ||
@@ -116,6 +117,11 @@ export function JournalFeedCard({
                       GEM
                     </span>
                   )}
+                  {photoCount > 1 && (
+                    <span className="font-typewriter absolute bottom-2 right-2 inline-flex items-center gap-1 rounded-full bg-ink/80 px-2 py-0.5 text-[10px] font-bold text-paper tabular-nums backdrop-blur-xs">
+                      📷 {photoCount}
+                    </span>
+                  )}
                 </div>
                 <p className="mt-gutter-sm truncate text-center font-label text-label-md text-on-surface">
                   {pin.title || location}
@@ -137,6 +143,11 @@ export function JournalFeedCard({
                 <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-sun px-2.5 py-0.5 font-label text-label-sm uppercase text-white shadow-xs">
                   <GemIcon className="h-3 w-3" />
                   HIDDEN GEM
+                </span>
+              )}
+              {photoCount > 1 && (
+                <span className="font-typewriter absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-ink/80 px-2 py-0.5 text-[10px] font-bold text-paper tabular-nums backdrop-blur-xs">
+                  📷 {photoCount}
                 </span>
               )}
             </div>
